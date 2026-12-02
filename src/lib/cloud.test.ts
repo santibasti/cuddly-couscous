@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyOutbox, diffDB, emptyDB, fromDb, isRuleError, pushChanges, settingsChanged, toDb } from './cloud';
+import { CloudError, applyOutbox, diffDB, emptyDB, fromDb, isBusy, isNetworkError, isRuleError, pageOf, pushChanges, settingsChanged, toDb } from './cloud';
 
 const sent: Record<string, unknown>[] = []; const updates: Record<string, unknown>[] = [];
 vi.mock('@supabase/supabase-js', () => ({
@@ -105,5 +105,21 @@ describe('isUnchanged (skip a table only when it is certainly not newer)', () =>
     expect(isUnchanged(undefined, L)).toBe(false);
     expect(isUnchanged(L, undefined)).toBe(false);
     expect(isUnchanged('garbage', L)).toBe(false);
+  });
+
+  it('a database statement timeout is a busy database, never a reason to sign anyone out (Dec 2026: "Could not load quote_images: canceling statement due to statement timeout")', () => {
+    const timeout = new CloudError('Could not load quote_images: canceling statement due to statement timeout', '57014');
+    expect(isBusy(timeout)).toBe(true);                       // the loader retries it
+    expect(isRuleError(timeout)).toBe(true);                  // it has a Postgres code ...
+    expect(isNetworkError(timeout)).toBe(true);               // ... but it is transient: the app keeps the session and the saved copy
+    expect(isBusy({ message: 'canceling statement due to statement timeout' })).toBe(true);
+    // a real refusal still counts as a refusal (so a blocked or removed account is still signed out)
+    expect(isNetworkError(new CloudError('permission denied for table clients', '42501'))).toBe(false);
+    expect(isNetworkError(new CloudError('new row violates row-level security policy', '42501'))).toBe(false);
+    expect(isNetworkError(new TypeError('Failed to fetch'))).toBe(true);
+  });
+  it('quote_images is read in small pages because each picture lives inside its row; other tables keep 1000', () => {
+    expect(pageOf('quote_images')).toBeLessThanOrEqual(20);
+    expect(pageOf('clients')).toBe(1000); expect(pageOf('jobs')).toBe(1000);
   });
 });

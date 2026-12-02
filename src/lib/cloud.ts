@@ -60,8 +60,9 @@ export function toDb(row: Record<string, unknown>, before?: Record<string, unkno
 const NEWER_TABLES = new Set(['maint_profiles', 'maint_plans', 'maint_templates', 'maint_records', 'job_orders', 'service_reports']);
 /** The database answers through a small pool of connections. Loading ~45 tables at once, for everyone signing in together, used it up ("Timed out acquiring connection from connection pool"):
  *  load a few at a time, and when the pool is full wait a moment and ask again. */
-const BUSY = /timed? ?out acquiring|connection pool|PGRST00[23]|could not query the database for the schema cache|gateway|too many connections|HTTP 50[234]/i;
-export const isBusy = (e: { message?: string; code?: string } | null | undefined) => !!e && (e.code === 'PGRST002' || e.code === 'PGRST003' || e.code === '53300' || BUSY.test(e.message ?? ''));
+const BUSY = /timed? ?out acquiring|connection pool|PGRST00[23]|could not query the database for the schema cache|gateway|too many connections|HTTP 50[234]|statement timeout|canceling statement/i;
+/** A database that is only slow or busy for a moment. A statement timeout (Postgres code 57014) belongs here: it is NOT a refusal of the person's account, so it is retried and never signs anyone out. */
+export const isBusy = (e: { message?: string; code?: string } | null | undefined) => !!e && (e.code === 'PGRST002' || e.code === 'PGRST003' || e.code === '53300' || e.code === '57014' || BUSY.test(e.message ?? ''));
 /** A table the database does not have yet. Not the same as the API being briefly unable to read its schema (PGRST002), which must be retried, never read as "empty". */
 export const isMissingTable = (e: { message?: string; code?: string } | null | undefined) => !!e && !isBusy(e) && (e.code === 'PGRST205' || e.code === '42P01' || /could not find the table|does not exist/i.test(e.message ?? ''));
 async function patient<T extends { error: { message?: string; code?: string } | null }>(run: () => PromiseLike<T>): Promise<T> {
@@ -70,13 +71,16 @@ async function patient<T extends { error: { message?: string; code?: string } | 
   return r;
 }
 const LOAD_AT_ONCE = 5;
+/** Rows per request. quote_images keeps each picture INSIDE its row (up to about 2 MB), so 1000 rows in one request overran the database's statement time limit: that table is read in small pages. */
+const PAGE_ROWS: Record<string, number> = { quote_images: 10 };
+export const pageOf = (table: string): number => PAGE_ROWS[table] ?? 1000;
 async function inBatches<T, R>(items: readonly T[], fn: (x: T) => Promise<R>, n = LOAD_AT_ONCE): Promise<R[]> {
   const out: R[] = new Array(items.length); let next = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
   return out;
 }
 async function readAll(table: string, order = 'id'): Promise<Record<string, unknown>[]> {
-  const rows: Record<string, unknown>[] = []; const page = 1000;
+  const rows: Record<string, unknown>[] = []; const page = pageOf(table);
   for (let from = 0; ; from += page) {
     const { data, error } = await patient(() => supabase().from(table).select('*').order(order).range(from, from + page - 1));
     // a table from a newer migration that has not been applied yet reads as empty (the app still works; apply the migration to use it)
@@ -209,11 +213,12 @@ export async function fetchLatest(cur: DB, full = false): Promise<DB> {
   const todo = remote ? SYNC_TABLES.filter((t) => !isUnchanged(remote[t], marks[t])) : SYNC_TABLES;
   const changes = await inBatches(todo, async (t) => {
     const rows: Record<string, unknown>[] = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await patient(() => supabase().from(t).select('*').gte('updated_at', marks[t] ?? '1970-01-01T00:00:00Z').order('updated_at').order('id').range(from, from + 999));
+    const page = pageOf(t);
+    for (let from = 0; ; from += page) {
+      const { data, error } = await patient(() => supabase().from(t).select('*').gte('updated_at', marks[t] ?? '1970-01-01T00:00:00Z').order('updated_at').order('id').range(from, from + page - 1));
       if (error) { if (NEWER_TABLES.has(t) && isMissingTable(error)) break; throw new CloudError(`Could not load ${t}: ${error.message}`, error.code); }
       rows.push(...(data ?? []));
-      if (!data || data.length < 1000) break;
+      if (!data || data.length < page) break;
     }
     return [t, rows] as const;
   });
@@ -388,5 +393,5 @@ export async function changeMyPassword(password: string) {
 }
 export const signOut = () => supabase().auth.signOut();
 /** True when the failure is the connection (offline, server unreachable) rather than a database rule. */
-export const isNetworkError = (e: unknown) => !isRuleError(e) || /failed to fetch|network|load failed|fetch/i.test(String((e as Error)?.message ?? ''));
+export const isNetworkError = (e: unknown) => isBusy(e as { message?: string; code?: string }) || !isRuleError(e) || /failed to fetch|network|load failed|fetch/i.test(String((e as Error)?.message ?? ''));
 export async function currentUserId(): Promise<string | null> { return (await supabase().auth.getSession()).data.session?.user.id ?? null; }
