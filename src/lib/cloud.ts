@@ -206,8 +206,15 @@ async function tableMarks(): Promise<Record<string, string | null> | null> {
   } catch { return null; }
 }
 /** Only what changed since the last load, merged into `cur`; a full load when there is no baseline yet or it is a while old. */
+let fullBlockedUntil = 0;   // after a failed periodic full reload: keep syncing only what changed, and try the full reload again later
+/** Is a full reload due? First load and an explicit refresh always are; the periodic one is skipped for a few minutes after it failed. */
+export const needsFullReload = (full: boolean, loadedAt: number, blockedUntil: number, now = Date.now()) => full || !loadedAt || (now - loadedAt > FULL_EVERY && now >= blockedUntil);
 export async function fetchLatest(cur: DB, full = false): Promise<DB> {
-  if (full || !fullAt || Date.now() - fullAt > FULL_EVERY) return fetchAll();
+  if (needsFullReload(full, fullAt, fullBlockedUntil)) {
+    // A slow database used to make this full reload fail, and because it was retried on EVERY check, nothing was ever synced again (another person's change never arrived) until the app was reopened.
+    try { return await fetchAll(); }
+    catch (e) { if (full || !fullAt) throw e; fullBlockedUntil = Date.now() + 5 * 60000; console.warn('The periodic full reload failed; syncing only the changes for now', e); }
+  }
   const db = { ...cur } as unknown as Record<string, unknown>;
   const remote = await tableMarks();   // one request that says which tables moved (null = ask every table, as before)
   const todo = remote ? SYNC_TABLES.filter((t) => !isUnchanged(remote[t], marks[t])) : SYNC_TABLES;

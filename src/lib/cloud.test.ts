@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CloudError, applyOutbox, diffDB, emptyDB, fromDb, isBusy, isNetworkError, isRuleError, pageOf, pushChanges, settingsChanged, toDb } from './cloud';
+import { CloudError, applyOutbox, diffDB, emptyDB, fromDb, isBusy, isNetworkError, isRuleError, needsFullReload, pageOf, pushChanges, settingsChanged, toDb } from './cloud';
 
 const sent: Record<string, unknown>[] = []; const updates: Record<string, unknown>[] = [];
 vi.mock('@supabase/supabase-js', () => ({
@@ -121,5 +121,15 @@ describe('isUnchanged (skip a table only when it is certainly not newer)', () =>
   it('quote_images is read in small pages because each picture lives inside its row; other tables keep 1000', () => {
     expect(pageOf('quote_images')).toBeLessThanOrEqual(20);
     expect(pageOf('clients')).toBe(1000); expect(pageOf('jobs')).toBe(1000);
+  });
+
+  it('a failed periodic full reload must not stop the syncing of other people\'s changes (job order status not arriving)', () => {
+    const now = 10_000_000; const loaded = now - 20 * 60000;       // the last full load was 20 minutes ago: a full reload is due ...
+    expect(needsFullReload(false, loaded, 0, now)).toBe(true);
+    expect(needsFullReload(false, loaded, now + 4 * 60000, now)).toBe(false);   // ... but not for a few minutes after it failed: only the changes are fetched
+    expect(needsFullReload(false, loaded, now - 1, now)).toBe(true);            // and it is tried again once that pause is over
+    expect(needsFullReload(false, now - 60000, 0, now)).toBe(false);            // a recent full load: only the changes
+    expect(needsFullReload(true, now - 1000, now + 999999, now)).toBe(true);   // an explicit refresh is always complete
+    expect(needsFullReload(false, 0, now + 999999, now)).toBe(true);            // the very first load is always complete
   });
 });

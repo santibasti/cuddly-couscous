@@ -63,8 +63,8 @@ class Store {
       this._db = emptyDB(); this.baseline = this._db; this.bootStatus = 'booting';
       syncHub.setFlusher(() => this.flushCloud());
       if (typeof window !== 'undefined') {
-        // check for other people's changes: every 30 seconds for the Owner (who approves discounts and decisions others are waiting on), every 90 seconds for everyone else
-        setInterval(() => { this.startNudge(); const gap = this.user?.role === 'owner' ? 30000 : 90000; if (Date.now() - this.lastPoll >= gap - 1000) void this.refreshCloud(); }, 10000);
+        // check for other people's changes: every 20 seconds for the Owner (who approves discounts and decisions others are waiting on), every 30 seconds for everyone else (one light 'what changed?' request each time)
+        setInterval(() => { this.startNudge(); const gap = this.user?.role === 'owner' ? 20000 : 30000; if (Date.now() - this.lastPoll >= gap - 1000) void this.refreshCloud(); }, 10000);
         // coming back to the app: pull the latest at once if the data is a little old
         document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - this.lastFresh > 30000) void this.refreshCloud(); });
       }
@@ -237,7 +237,7 @@ class Store {
     if (!CLOUD || !this.sessionUser || this.flushing || syncHub.getSnapshot().pending > 0 || this._db !== this.baseline || (typeof document !== 'undefined' && document.hidden && !full)) return false;
     this.lastPoll = Date.now();
     const ver = this._db.version;
-    try { const db = await fetchLatest(this._db, full); this.lastFresh = Date.now(); if (this._db.version === ver && this._db === this.baseline && !this.flushing) { this._db = { ...db, notifications: this._db.notifications, version: ver }; this.baseline = this._db; this.saveSnapshot(); this.listeners.forEach((l) => l()); } else this.listeners.forEach((l) => l()); return true; } catch { return false; /* offline: try again later */ }
+    try { const db = await fetchLatest(this._db, full); this.lastFresh = Date.now(); if (this._db.version === ver && this._db === this.baseline && !this.flushing) { this._db = { ...db, notifications: this._db.notifications, version: ver }; this.baseline = this._db; this.saveSnapshot(); this.listeners.forEach((l) => l()); } else this.listeners.forEach((l) => l()); return true; } catch (e) { console.warn('Background refresh failed; it will be tried again', e); return false; /* offline or slow: try again later */ }
   }
 
   /* ---- subscription ---- */
