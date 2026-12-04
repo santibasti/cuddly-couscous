@@ -218,16 +218,27 @@ function PrepSummary({ wf }: { wf: JobWorkflow }) {
   );
 }
 
+/** "Now" for a form's default time. It keeps moving until the person types a time of their own: a form left open on a phone for the whole drive (the screen jumps to Site Check-In the moment the crew is dispatched) used to record the time it was OPENED, so the arrival came out equal to the departure. */
+function useNowLocal(): string {
+  const [n, setN] = useState(nowLocal());
+  useEffect(() => { const t = setInterval(() => setN(nowLocal()), 15000); return () => clearInterval(t); }, []);
+  return n;
+}
+/** Whole minutes between two "YYYY-MM-DDTHH:mm" times. */
+const minutesBetween = (a: string, b: string) => Math.round((Date.parse(`${b.slice(0, 16)}:00Z`) - Date.parse(`${a.slice(0, 16)}:00Z`)) / 60000);
+/** An arrival this soon after the crew left HQ is almost always a tap-through, not a real arrival. */
+export const QUICK_ARRIVAL_MIN = 10;
+
 /* ================= Step 2: Dispatch ================= */
 function DispatchForm({ wf, job, run }: { wf: JobWorkflow; job: Job; run: boolean }) {
-  const [at, setAt] = useState(nowLocal()); const [ok, setOk] = useState(false);
+  const [at, setAt] = useState(''); const [ok, setOk] = useState(false); const now = useNowLocal();   // '' = "now": follows the clock until the person types a time
   const dr = useDraft(`d:${wf.id}:disp`, { at }, (d) => setAt(d.at), run && !wf.disp_at);
   return (
     <div className="stack">
       {run && <DraftBar d={dr} />}
-      <TimeField label="Actual departure time" value={at} onChange={setAt} disabled={!run} hint={`Defaults to now — change it if the crew already left.${job.depart_hq ? ` Planned: ${fmtTime(departAt(job)!)}.` : ''}`} />
+      <TimeField label="Actual departure time" value={at || now} onChange={setAt} disabled={!run} hint={`Defaults to now — change it if the crew already left.${job.depart_hq ? ` Planned: ${fmtTime(departAt(job)!)}.` : ''}`} />
       <Confirm checked={ok} onChange={setOk} disabled={!run}>I confirm the crew and equipment are loaded and have left headquarters.</Confirm>
-      {run && <button className="btn primary lg" disabled={!ok} onClick={() => attempt(() => dispatchJob(wf.id, { at, confirmed: ok }), 'Crew dispatched')}>Dispatch crew</button>}
+      {run && <button className="btn primary lg" disabled={!ok} onClick={() => attempt(() => dispatchJob(wf.id, { at: at || undefined, confirmed: ok }), 'Crew dispatched')}>Dispatch crew</button>}
     </div>
   );
 }
@@ -246,7 +257,7 @@ function CheckInForm({ wf, job, run }: { wf: JobWorkflow; job: Job; run: boolean
   const crew = [...new Set([...(job.leader_id ? [job.leader_id] : []), ...job.crew_ids])];
   const emp = (id?: string) => db.employees.find((e) => e.id === id)?.full_name ?? (id ? 'Unknown employee (reassign on the job)' : '—');
   const site = db.sites.find((s) => s.id === job.site_id);
-  const [at, setAt] = useState(nowLocal());
+  const [atInput, setAt] = useState(''); const now = useNowLocal(); const at = atInput || now;   // '' = "now": follows the clock until the person types a time (never the time this screen was opened)
   const [present, setPresent] = useState<string[]>(crew);
   const [absent, setAbsent] = useState<Record<string, string>>({});
   const client = db.clients.find((c) => c.id === job.client_id);
@@ -254,11 +265,21 @@ function CheckInForm({ wf, job, run }: { wf: JobWorkflow; job: Job; run: boolean
   const [contact, setContact] = useState({ name: site?.contact_person || client?.contact_person || '', mobile: site?.contact_mobile || client?.mobile || '' });
   const [notes, setNotes] = useState('');
   const missClock = present.filter((e) => !db.attendance.some((x) => x.employee_id === e && x.date === at.slice(0, 10) && x.clock_in && !x.deleted_at));   // present but not clocked in → cannot check in
-  const dr = useDraft(`d:${wf.id}:arr`, { at, present, absent, contact, notes }, (d) => { setAt(d.at); setPresent(d.present); setAbsent(d.absent); setContact(d.contact); setNotes(d.notes); }, run && !wf.arr_at);
+  const dr = useDraft(`d:${wf.id}:arr`, { at: atInput, present, absent, contact, notes }, (d) => { setAt(d.at); setPresent(d.present); setAbsent(d.absent); setContact(d.contact); setNotes(d.notes); }, run && !wf.arr_at);
+  /** Saves the check-in. An arrival only minutes after the crew left HQ is almost always a tap-through, so the person must say why before it is recorded (the reason is kept in the notes). */
+  const checkIn = async (ownerClockIn: boolean) => {
+    const gap = wf.disp_at ? minutesBetween(wf.disp_at, at) : 999; let extra = '';
+    if (gap < QUICK_ARRIVAL_MIN) {
+      const why = await ask(`The crew left HQ only ${Math.max(0, gap)} minute(s) before this arrival time.`, 'Why is the arrival so soon after leaving HQ? (for example: the site is next to HQ)', { okLabel: 'Save check-in' });
+      if (!why?.trim()) return; extra = `Quick arrival (${Math.max(0, gap)} min after leaving HQ): ${why.trim()}`;
+    }
+    attempt(() => arriveAtSite(wf.id, { at: atInput || undefined, contact_name: contact.name, contact_mobile: contact.mobile, notes: [notes.trim(), extra].filter(Boolean).join('\n'), present, ...(ownerClockIn ? { ownerClockIn: true } : {}), absent: crew.filter((e) => !present.includes(e)).map((e) => ({ id: e, reason: absent[e] ?? '' })) }), ownerClockIn ? 'Crew clocked in by the Owner — checked in' : 'Checked in — attendance confirmed');
+  };
   return (
     <div className="stack">
       {run && <DraftBar d={dr} />}
-      <TimeField label="Actual arrival time" value={at} onChange={setAt} disabled={!run} hint="Defaults to now." />
+      <TimeField label="Actual arrival time" value={at} onChange={setAt} disabled={!run} hint="Defaults to now: it follows the clock until you type a time." />
+      {run && wf.disp_at && minutesBetween(wf.disp_at, at) < QUICK_ARRIVAL_MIN && <div className="alert warn small">The crew left HQ at <b>{fmtTime(wf.disp_at)}</b>, only <b>{Math.max(0, minutesBetween(wf.disp_at, at))} min</b> before this arrival time. Check in only when the crew has really arrived at the site, or set the real arrival time above.</div>}
       <div className="form-grid"><Field label="Site contact person" required hint="From the booking — change it only if someone else is meeting the crew."><input disabled={!run} value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} /></Field><Field label="Contact mobile (optional)"><input disabled={!run} value={contact.mobile} onChange={(e) => setContact({ ...contact, mobile: e.target.value })} /></Field></div>
       <div>
         <div className="row between" style={{ marginBottom: 6 }}><b>Crew attendance (synced to Attendance &amp; Payroll)</b>{run && <button className="btn sm" onClick={() => setPresent(crew)}>All present</button>}</div>
@@ -268,10 +289,10 @@ function CheckInForm({ wf, job, run }: { wf: JobWorkflow; job: Job; run: boolean
               {!on && <div style={{ marginTop: 6 }}><input disabled={!run} placeholder="Reason absent (required)" value={absent[e] ?? ''} onChange={(ev) => setAbsent({ ...absent, [e]: ev.target.value })} aria-label={`Reason ${emp(e)} is absent`} /><PresetChips replace options={PRESETS.absent} value={absent[e] ?? ''} onChange={(v) => setAbsent({ ...absent, [e]: v })} disabled={!run} /></div>}</div>
               {a ? <Badge tone="green">Clocked in {a.clock_in?.slice(11, 16)}</Badge> : on ? <Badge tone="red">Not clocked in</Badge> : <Badge tone="red">Absent</Badge>}</li>; })}
         </ul>
-        {(() => { const miss = missClock; return miss.length ? <div className="alert warn" style={{ marginTop: 8 }}><b>Cannot check in yet.</b> {miss.map(emp).join(', ')} {miss.length > 1 ? 'have' : 'has'} not clocked in. Each crew member must clock in on their own Attendance page first — or switch them off above and give the reason they are absent.{isOwner && <div style={{ marginTop: 8 }}><button type="button" className="btn sm primary" disabled={!run} onClick={() => attempt(() => arriveAtSite(wf.id, { at, contact_name: contact.name, contact_mobile: contact.mobile, notes, present, ownerClockIn: true, absent: crew.filter((e) => !present.includes(e)).map((e) => ({ id: e, reason: absent[e] ?? '' })) }), 'Crew clocked in by the Owner — checked in')}>Owner: clock them in &amp; check in</button> <span className="small muted">Records their clock-in at the arrival time above, marked “Clocked in by the Owner”.</span></div>}</div> : <div className="small muted" style={{ marginTop: 6 }}>Everyone marked present has clocked in. Their attendance record is linked to this job.</div>; })()}
+        {(() => { const miss = missClock; return miss.length ? <div className="alert warn" style={{ marginTop: 8 }}><b>Cannot check in yet.</b> {miss.map(emp).join(', ')} {miss.length > 1 ? 'have' : 'has'} not clocked in. Each crew member must clock in on their own Attendance page first — or switch them off above and give the reason they are absent.{isOwner && <div style={{ marginTop: 8 }}><button type="button" className="btn sm primary" disabled={!run} onClick={() => void checkIn(true)}>Owner: clock them in &amp; check in</button> <span className="small muted">Records their clock-in at the arrival time above, marked “Clocked in by the Owner”.</span></div>}</div> : <div className="small muted" style={{ marginTop: 6 }}>Everyone marked present has clocked in. Their attendance record is linked to this job.</div>; })()}
       </div>
       <details><summary className="small" style={{ cursor: 'pointer' }}>Add a site note (optional)</summary><div style={{ marginTop: 8 }}><textarea disabled={!run} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Access, hazards, restrictions…" /><PresetChips options={PRESETS.site} value={notes} onChange={setNotes} disabled={!run} /></div></details>
-      {run && <button className="btn primary lg" disabled={missClock.length > 0} onClick={() => attempt(() => arriveAtSite(wf.id, { at, contact_name: contact.name, contact_mobile: contact.mobile, notes, present, absent: crew.filter((e) => !present.includes(e)).map((e) => ({ id: e, reason: absent[e] ?? '' })) }), 'Checked in — attendance confirmed')}>Confirm check-in &amp; attendance</button>}
+      {run && <button className="btn primary lg" disabled={missClock.length > 0} onClick={() => void checkIn(false)}>Confirm check-in &amp; attendance</button>}
     </div>
   );
 }
