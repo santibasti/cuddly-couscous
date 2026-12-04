@@ -272,6 +272,13 @@ export function SignaturePad({ onChange, value }: { onChange: (dataUrl: string |
     ro.observe(ref.current!);
     return () => ro.disconnect();
   }, []);
+  // iPhone / iPad Safari: stop the page scrolling, zooming or bouncing while a finger is on the signature box. React's own touch handlers are passive (they cannot cancel a scroll), so these listeners are added by hand with { passive: false }.
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const stop = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+    c.addEventListener('touchstart', stop, { passive: false }); c.addEventListener('touchmove', stop, { passive: false });
+    return () => { c.removeEventListener('touchstart', stop); c.removeEventListener('touchmove', stop); };
+  }, []);
   // a saved draft can hand the signature back in
   useEffect(() => { if (value === last.current) return; last.current = value; setHas(!!value); if (ref.current) setup(); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   const pos = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const; };
@@ -279,9 +286,9 @@ export function SignaturePad({ onChange, value }: { onChange: (dataUrl: string |
   return (
     <div>
       <canvas ref={ref} className="sigpad" aria-label="Signature area – sign with your finger or stylus"
-        onPointerDown={(e) => { e.preventDefault(); drawing.current = true; const g = ref.current!.getContext('2d')!; const [x, y] = pos(e); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 0.1, y + 0.1); g.stroke(); ref.current!.setPointerCapture(e.pointerId); }}
+        onPointerDown={(e) => { e.preventDefault(); drawing.current = true; const g = ref.current!.getContext('2d')!; const [x, y] = pos(e); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 0.1, y + 0.1); g.stroke(); try { ref.current!.setPointerCapture(e.pointerId); } catch { /* Safari can refuse capture for a pointer that already ended: drawing still works */ } }}
         onPointerMove={(e) => { if (!drawing.current) return; const g = ref.current!.getContext('2d')!; g.lineTo(...pos(e)); g.stroke(); }}
-        onPointerUp={end} onPointerCancel={end} />
+        onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()} />
       <div className="row between" style={{ marginTop: 6 }}>
         <span className="small muted">{has ? '✓ Signature captured' : 'Sign here with your finger or stylus'}</span>
         <button type="button" className="btn sm" onClick={() => { const c = ref.current!; c.getContext('2d')!.clearRect(0, 0, c.width, c.height); last.current = undefined; setHas(false); onChange(undefined); }}>Clear signature</button>

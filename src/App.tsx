@@ -274,6 +274,8 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
 export default function App() {
   const { user } = useAuth();
   const boot = useBoot();
+  const { pathname } = useLocation();
+  const clientPage = /^\/(q|jo|portal)(\/|$)/.test(pathname);   // pages a CLIENT opens from a link: no "Install TopMop" card (it covered the signature box on an iPhone)
   useEffect(() => {
     const h = (e: Event) => toast((e as CustomEvent<string>).detail, 'err');
     window.addEventListener('topmop:cloud-error', h);
@@ -291,8 +293,8 @@ export default function App() {
         <Route path="/*" element={user ? <Shell /> : <Navigate to="/login" replace />} />
       </Routes>
       </Suspense>
-      {user && <InstallPrompt />}
-      <UpdateBanner />
+      {user && !clientPage && <InstallPrompt />}
+      {!clientPage && <UpdateBanner />}
       <Overlays />
     </>
   );
