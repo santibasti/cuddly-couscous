@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LOGO_SMALL_URL } from '@/lib/logo';
 import { LineItems } from '@/components/LineItems';
 import { useAuth } from '@/lib/store';
@@ -7,7 +7,7 @@ import { DraftBar, PresetChips, Stepper, Toggle } from '@/components/touch';
 import { useDraft } from '@/lib/useDraft';
 import { confirmLeave } from '@/lib/sync';
 import { getGeo } from '@/lib/geo';
-import { billRows, ADDITIONAL_CATEGORIES, UNIT_OPTIONS, categoryDefaults, currentRequest, discountBlock, jobRequests, categoryLabel, finalQuoteSummary, lineTotals, packagePanels, panelBreakdown, resolveReviewItems, baseBooked, rowPanels } from '@/lib/business';
+import { billRows, syncReviewItems, ADDITIONAL_CATEGORIES, UNIT_OPTIONS, categoryDefaults, currentRequest, discountBlock, jobRequests, categoryLabel, finalQuoteSummary, lineTotals, packagePanels, panelBreakdown, resolveReviewItems, baseBooked, rowPanels } from '@/lib/business';
 import { DISCOUNT_NOTICE, DeclineJobModal } from './DiscountPanel';
 import { applyDiscount, approveFinalQuote, billBase, decideDiscount, declineAdditionalWork, requestFinalQuoteRevision, reviewVat, saveFinalReview } from '@/lib/workflow';
 import { conformePdf } from '@/lib/export';
@@ -80,6 +80,9 @@ export function AdditionalWork({ wf, job, run, onPresent }: { wf: JobWorkflow; j
   const { draft, history } = useReview(job);
   const vat = reviewVat(job);
   const [items, setItems] = useState<QuoteItem[]>(() => draft?.items ?? []);
+  // the list was only read ONCE, so "Add N to bill" (panel counter, same screen) saved the line but this list stayed empty, and presenting the final quote saved the empty list over it: the additional panels never reached the bill
+  const savedJson = JSON.stringify(draft?.items ?? []); const lastSaved = useRef(savedJson);
+  useEffect(() => { if (savedJson === lastSaved.current) return; const prev = JSON.parse(lastSaved.current) as QuoteItem[]; lastSaved.current = savedJson; setItems((cur) => syncReviewItems(cur, prev, JSON.parse(savedJson) as QuoteItem[])); }, [savedJson]);
   const [deposit, setDeposit] = useState<number | undefined>(wf.conf_deposit);
   const [depNote, setDepNote] = useState(wf.conf_deposit_note ?? '');
   const [edit, setEdit] = useState<{ idx: number | null; line?: QuoteItem } | null>(null);

@@ -722,6 +722,13 @@ export function packagePanels(d: Pick<DB, 'services' | 'quotations'>, job: Pick<
 
 /** Does the job already have a booked main service (any basic package or service on its quotation)? Then any further service added to it has no minimum charge. */
 export const baseBooked = (d: Pick<DB, 'quotations'>, job: Pick<Job, 'quotation_id'>): boolean => !!d.quotations.find((q) => q.id === job.quotation_id && !q.deleted_at)?.items?.length;
+/** Keeps the "Additional work" list on screen in step with the saved review. A change saved from somewhere else (the panel counter's "Add N to bill" button sits on the same screen, or another person's edit arriving through the sync) must show up, and must never be overwritten by a stale local list when the final quote is presented.
+ *  Nothing edited here: follow the saved list. Edited here: keep the edits, but never lose the line that bills the counted additional panels. */
+export function syncReviewItems(local: QuoteItem[], lastSaved: QuoteItem[], saved: QuoteItem[]): QuoteItem[] {
+  if (JSON.stringify(local) === JSON.stringify(lastSaved)) return saved;
+  const linked = (l: QuoteItem[]) => l.some((i) => i.linked_panels);
+  return linked(saved) && !linked(local) ? [...local, ...saved.filter((i) => i.linked_panels)] : local;
+}
 /** Normalises additional-work lines: glass lines follow the panel table, minimum quantities are applied.
  *  When the job already has a booked main service (a glass package, a roof job, any basic package: hasBase, or pkg when the package is known), the minimum charge of the services added to it (roof, wall, floor, solar) is waived:
  *  they are billed per square metre or panel for the quantity counted on site. The main service keeps its own minimum. A minimum negotiated for a line still applies. */

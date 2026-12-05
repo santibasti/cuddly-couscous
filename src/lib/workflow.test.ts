@@ -1551,4 +1551,15 @@ describe('site check-in: the app never edits crew attendance on the live site (t
     expect(W.siteAttendancePatch({ approval: 'Approved', kind: 'Present', job_id: 'J0', field_work: true }, 'J1', false, 'T')).toBeNull();
     expect(W.siteAttendancePatch({ approval: 'Pending', kind: 'Present', job_id: 'J0', field_work: true }, 'J1', false, 'T')).toEqual({ approval: 'Approved', approved_by: 'auto', approved_at: 'T' });
   });
+
+  it('Additional work list: a line saved elsewhere (Add N to bill) shows up and is never overwritten by a stale list', async () => {
+    const B = await import('./business');
+    const mk = (d: string, linked = false) => ({ service_code: 'GLASS_EXT', category: 'glass', description: d, qty: 10, unit: 'panel', rate: 140, discount: 0, ...(linked ? { linked_panels: true } : {}) }) as never;
+    const counted = mk('Additional glass panels – 8 external, 2 internal', true), mine = mk('Custom lot');
+    expect(B.syncReviewItems([], [], [counted])).toEqual([counted]);                                   // nothing edited here: the saved line appears
+    expect(B.syncReviewItems([mine], [], [counted])).toEqual([mine, counted]);                           // edited here: edits kept, the panels line is not lost
+    expect(B.syncReviewItems([mine, counted], [], [counted])).toEqual([mine, counted]);                  // already there: no duplicate
+    expect(B.syncReviewItems([mine], [mine], [mine, counted])).toEqual([mine, counted]);                 // untouched since the last save: follow the saved list
+    expect(B.syncReviewItems([mine], [], [mk('Another person\'s line')])).toEqual([mine]);                // an unrelated saved change never replaces unsaved local edits
+  });
 });
