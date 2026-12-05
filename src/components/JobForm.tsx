@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useAuth, live } from '@/lib/store';
 import { Field, Icon, Modal, attempt, useObj } from '@/components/ui';
 import { docTotals, findConflicts } from '@/lib/business';
-import { saveJob } from '@/lib/actions';
+import { mergeJobEdit, saveJob } from '@/lib/actions';
 import { addDays, today } from '@/lib/util';
 import { SiteForm } from '@/pages/ClientDetail';
 import type { Job, ServiceCode } from '@/lib/types';
@@ -56,7 +56,10 @@ export function JobForm({ initial, fromQuoteId, defaultStart, onClose, onSaved }
     if (!v.service_codes.length) return attempt(() => { throw new Error('Choose at least one service.'); });
     if (v.depart_hq && v.depart_hq >= v.start_at.slice(11, 16)) return attempt(() => { throw new Error('The crew must leave HQ before the job starts — set “Depart HQ at” earlier than the start time.'); });
     const data = { ...v, driver_id: driverId || undefined, checklist: v.checklist.length ? v.checklist : defaultChecklist(db, v.service_codes), branch_id: db.clients.find((c) => c.id === v.client_id)?.branch_id ?? v.branch_id };
-    const r = attempt(() => saveJob({ ...data, id: initial?.id, number: initial?.number }), initial ? 'Job updated' : 'Job booked') as Job | undefined;
+    // an edit changes only what was changed here, on top of the job as it is now (a stale copy must not put an old status or old materials back)
+    const now = initial ? db.jobs.find((j) => j.id === initial.id && !j.deleted_at) ?? initial : undefined;
+    const toSave = initial && now ? mergeJobEdit(now, initial, data as typeof initial) : data;
+    const r = attempt(() => saveJob({ ...toSave, id: initial?.id, number: initial?.number } as never), initial ? 'Job updated' : 'Job booked') as Job | undefined;
     if (r) { onClose(); onSaved?.(r); }
   };
 

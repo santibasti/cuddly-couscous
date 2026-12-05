@@ -144,6 +144,13 @@ function checkJob(j: Pick<Job, 'id' | 'start_at' | 'end_at' | 'leader_id' | 'cre
     if (a && isUnavailable(a.status)) fail(`${a.name} is ${a.status.toLowerCase()} and cannot be assigned.`);
   }
 }
+/** Editing a job: start from the job as it is NOW and apply only the fields the person changed on the form. The form holds a copy of the job from the moment it was opened, and saving that whole copy used to put the OLD status (and anything else that moved on meanwhile, such as the materials used at close-out) back: a closed job showed as Dispatched again. */
+export function mergeJobEdit<T extends object>(current: T, initial: T, edited: T): T {
+  const cur = current as Record<string, unknown>, ini = initial as Record<string, unknown>, ed = edited as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...cur };
+  for (const k of Object.keys(ed)) if (JSON.stringify(ed[k]) !== JSON.stringify(ini[k])) out[k] = ed[k];
+  return out as T;
+}
 /** Called after a job is saved (the workflow module registers here to refresh the HQ prep list). */
 export const jobSavedHooks: ((jobId: string) => void)[] = [];
 export function saveJob(j: JobInput): Job {

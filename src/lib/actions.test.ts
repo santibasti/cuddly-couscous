@@ -173,7 +173,8 @@ describe('business rules enforced by the store', () => {
   it('blocks clocking in twice and validates corrections', async () => {
     await as('field@topmop.ph');
     const emp = m.store.user!.employee_id!;
-    const already = db().attendance.find((a) => a.employee_id === emp && a.clock_in && a.date === new Date().toISOString().slice(0, 10));
+    const { today } = await import('./util');   // the business day in Manila, not the UTC date (they differ from 4 PM to midnight UTC, which made this test fail overnight)
+    const already = db().attendance.find((a) => a.employee_id === emp && a.clock_in && a.date === today());
     if (already) expect(() => m.A.clockIn(emp, {})).toThrow(/Already clocked in/);
     expect(() => m.A.requestCorrection({ employee_id: emp, date: '2026-01-05', clock_in: '2026-01-05T09:00', clock_out: '2026-01-05T08:00', reason: 'x' })).toThrow(/after clock-in/);
   });
