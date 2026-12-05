@@ -146,7 +146,8 @@ export async function completeSettings(server: Settings): Promise<Settings> {
 }
 /* What the last full load saw, so the periodic refresh can ask only for rows changed since (a full reload every 90 seconds on every open screen used most of the free egress). */
 let marks: Partial<Record<SyncTable, string>> = {}; let auditAt = ''; let settingsAt = ''; let fullAt = 0;
-const FULL_EVERY = 15 * 60000;   // a full reload this often also picks up removed / hidden rows
+let profilesAt = ''; let slowAt = 0;   // the people list, the company settings and the activity log are small and rarely change: they are asked for only when the change check says so, or every few minutes
+const FULL_EVERY = 60 * 60000;   // a full reload this often also picks up removed / hidden rows (it used to be every 15 minutes, and it re-read every quotation picture each time: too much for a small database)
 const maxOf = (rows: Record<string, unknown>[], col: string, from = '') => rows.reduce((m, r) => { const v = r[col] as string | undefined; return v && v > m ? v : m; }, from);
 /** Only people with the audit permission can read the activity log; for everyone else the database would scan the whole table to return nothing (and time out), so it is not asked for. */
 let auditAllowed = false;
@@ -164,17 +165,21 @@ export async function fetchAuditDetail(id: string): Promise<{ before?: unknown; 
   if (error) throw new CloudError(error.message, error.code);
   return { before: data?.before ?? undefined, after: data?.after ?? undefined };
 }
-export async function fetchAll(): Promise<DB> {
+/** Tables whose rows carry whole pictures inside them (quote_images). The periodic full reload leaves them alone; they are still read in full on sign-in and on an explicit refresh, and whenever one of them changes (the change check). */
+const HEAVY_TABLES: readonly string[] = ['quote_images'];
+export async function fetchAll(reuse?: DB): Promise<DB> {
+  const load = reuse ? SYNC_TABLES.filter((t) => !HEAVY_TABLES.includes(t)) : SYNC_TABLES;
   const [raw, profiles, settings] = await Promise.all([
-    inBatches(SYNC_TABLES, async (t) => [t, await readAll(t)] as const),
+    inBatches(load, async (t) => [t, await readAll(t)] as const),
     readAll('profiles'),
     supabase().from('settings').select('data, updated_at').eq('id', 'main').maybeSingle(),
   ]);
   const db = emptyDB() as unknown as Record<string, unknown>;
   const nm: typeof marks = {};
   for (const [t, rows] of raw) { db[t] = rows.map((r) => fromDb(r, RENAME[t])); nm[t] = maxOf(rows, 'updated_at'); }
+  if (reuse) for (const t of HEAVY_TABLES) { db[t] = (reuse as unknown as Record<string, unknown>)[t]; nm[t as SyncTable] = marks[t as SyncTable]; }   // kept as they are
   db.employees = await addRoster(db.employees as Record<string, unknown>[]);
-  marks = nm; fullAt = Date.now();
+  marks = nm; fullAt = Date.now(); slowAt = Date.now(); profilesAt = maxOf(profiles, 'updated_at');
   if (settings.error) throw new CloudError(`Could not load the company settings: ${settings.error.message}`, settings.error.code);   // never open the app half-loaded (a slow server must not leave it without settings)
   db.users = profiles.map(toUser);
   settingsAt = (settings.data?.updated_at as string | undefined) ?? '';
@@ -200,10 +205,17 @@ let marksRpc = true;   // turns off for this visit when the database does not ha
 async function tableMarks(): Promise<Record<string, string | null> | null> {
   if (!marksRpc) return null;
   try {
-    const { data, error } = await supabase().rpc('sync_marks', { p_tables: [...SYNC_TABLES] });
+    const { data, error } = await supabase().rpc('sync_marks', { p_tables: [...SYNC_TABLES, 'profiles', 'settings'] });
     if (error) { if (error.code === 'PGRST202' || error.code === '42883' || isMissingTable(error)) marksRpc = false; return null; }
     return data && typeof data === 'object' ? (data as Record<string, string | null>) : null;
   } catch { return null; }
+}
+/** Do the people list, the company settings and the activity log need to be read on this background check? Only when the change check says they moved, or every few minutes (the activity log has no change mark). Without a change check (older database) every time, as before. */
+export const SLOW_EVERY = 3 * 60000;
+export function smallStuffDue(remote: Record<string, string | null> | null, o: { profilesAt: string; settingsAt: string; slowAt: number; now?: number }): boolean {
+  const now = o.now ?? Date.now();
+  if (!remote || !o.slowAt || now - o.slowAt > SLOW_EVERY) return true;
+  return !isUnchanged(remote.profiles, o.profilesAt) || !isUnchanged(remote.settings, o.settingsAt);
 }
 /** Only what changed since the last load, merged into `cur`; a full load when there is no baseline yet or it is a while old. */
 let fullBlockedUntil = 0;   // after a failed periodic full reload: keep syncing only what changed, and try the full reload again later
@@ -212,7 +224,7 @@ export const needsFullReload = (full: boolean, loadedAt: number, blockedUntil: n
 export async function fetchLatest(cur: DB, full = false): Promise<DB> {
   if (needsFullReload(full, fullAt, fullBlockedUntil)) {
     // A slow database used to make this full reload fail, and because it was retried on EVERY check, nothing was ever synced again (another person's change never arrived) until the app was reopened.
-    try { return await fetchAll(); }
+    try { return await fetchAll(full || !fullAt ? undefined : cur); }
     catch (e) { if (full || !fullAt) throw e; fullBlockedUntil = Date.now() + 5 * 60000; console.warn('The periodic full reload failed; syncing only the changes for now', e); }
   }
   const db = { ...cur } as unknown as Record<string, unknown>;
@@ -236,11 +248,13 @@ export async function fetchLatest(cur: DB, full = false): Promise<DB> {
     for (const r of rows.map((x) => fromDb(x, RENAME[t]) as { id: string })) { const i = at.get(r.id); if (i === undefined) list.push(r); else if (JSON.stringify(list[i]) !== JSON.stringify(r)) list[i] = r; }
     db[t] = list;
   }
+  if (!smallStuffDue(remote as Record<string, string | null> | null, { profilesAt, settingsAt, slowAt })) return db as unknown as DB;   // nothing else to ask: one request for the whole check
   const [prof, st, au] = await Promise.all([
     readAll('profiles'),
     supabase().from('settings').select('data, updated_at').eq('id', 'main').gt('updated_at', settingsAt || '1970-01-01T00:00:00Z').maybeSingle(),
     loadAudit(auditAt || '1970-01-01T00:00:00Z'),
   ]);
+  slowAt = Date.now(); profilesAt = maxOf(prof, 'updated_at');
   db.users = prof.map(toUser);
   if (st.data?.data) { db.settings = await completeSettings(st.data.data as Settings); settingsAt = (st.data.updated_at as string) ?? settingsAt; }
   if (au.rows.length) { auditAt = maxOf(au.rows, 'at', auditAt); db.audit = [...au.rows.map(toAudit), ...cur.audit].slice(0, 500); }

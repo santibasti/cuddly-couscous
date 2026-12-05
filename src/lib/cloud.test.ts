@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CloudError, applyOutbox, diffDB, emptyDB, fromDb, isBusy, isNetworkError, isRuleError, needsFullReload, pageOf, pushChanges, settingsChanged, toDb } from './cloud';
+import { CloudError, applyOutbox, diffDB, emptyDB, fromDb, isBusy, isNetworkError, isRuleError, needsFullReload, pageOf, pushChanges, settingsChanged, smallStuffDue, toDb } from './cloud';
 
 const sent: Record<string, unknown>[] = []; const updates: Record<string, unknown>[] = [];
 vi.mock('@supabase/supabase-js', () => ({
@@ -124,12 +124,24 @@ describe('isUnchanged (skip a table only when it is certainly not newer)', () =>
   });
 
   it('a failed periodic full reload must not stop the syncing of other people\'s changes (job order status not arriving)', () => {
-    const now = 10_000_000; const loaded = now - 20 * 60000;       // the last full load was 20 minutes ago: a full reload is due ...
+    const now = 10_000_000; const loaded = now - 90 * 60000;       // the last full load was 90 minutes ago (the periodic reload is hourly): a full reload is due ...
     expect(needsFullReload(false, loaded, 0, now)).toBe(true);
+    expect(needsFullReload(false, now - 20 * 60000, 0, now)).toBe(false);          // 20 minutes ago: not due yet (it used to be every 15 minutes)
     expect(needsFullReload(false, loaded, now + 4 * 60000, now)).toBe(false);   // ... but not for a few minutes after it failed: only the changes are fetched
     expect(needsFullReload(false, loaded, now - 1, now)).toBe(true);            // and it is tried again once that pause is over
     expect(needsFullReload(false, now - 60000, 0, now)).toBe(false);            // a recent full load: only the changes
     expect(needsFullReload(true, now - 1000, now + 999999, now)).toBe(true);   // an explicit refresh is always complete
     expect(needsFullReload(false, 0, now + 999999, now)).toBe(true);            // the very first load is always complete
+  });
+
+  it('a background check asks for the people list, settings and activity log only when needed (one request instead of four)', () => {
+    const now = 5_000_000; const o = { profilesAt: '2026-12-01T00:00:00Z', settingsAt: '2026-12-02T00:00:00Z', slowAt: now - 60000, now };
+    const same = { profiles: '2026-12-01T00:00:00Z', settings: '2026-12-02T00:00:00Z' };
+    expect(smallStuffDue(same, o)).toBe(false);                                                     // nothing moved, asked a minute ago: skip
+    expect(smallStuffDue({ ...same, profiles: '2026-12-03T00:00:00Z' }, o)).toBe(true);             // someone's account changed
+    expect(smallStuffDue({ ...same, settings: '2026-12-04T00:00:00Z' }, o)).toBe(true);             // the company settings changed
+    expect(smallStuffDue(same, { ...o, slowAt: now - 4 * 60000 })).toBe(true);                      // every few minutes anyway (the activity log has no change mark)
+    expect(smallStuffDue(null, o)).toBe(true);                                                      // no change check available: as before
+    expect(smallStuffDue(same, { ...o, slowAt: 0 })).toBe(true);                                    // never asked yet
   });
 });
