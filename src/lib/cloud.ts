@@ -165,6 +165,13 @@ export async function fetchAuditDetail(id: string): Promise<{ before?: unknown; 
   if (error) throw new CloudError(error.message, error.code);
   return { before: data?.before ?? undefined, after: data?.after ?? undefined };
 }
+/** What the app has already loaded, so the next check (or the next time the app is opened from its saved copy) asks only for what changed since, instead of reloading everything. It travels with the saved copy of the data and is put back with it. */
+export interface SyncState { marks: Partial<Record<SyncTable, string>>; auditAt: string; settingsAt: string; profilesAt: string; fullAt: number }
+export const getSyncState = (): SyncState => ({ marks: { ...marks }, auditAt, settingsAt, profilesAt, fullAt });
+/** Puts a saved state back (nothing given = forget everything, so the next load is a complete one). `slowAt` is always cleared so the people list, settings and activity log are read once. */
+export function setSyncState(st?: Partial<SyncState> | null) {
+  marks = { ...(st?.marks ?? {}) }; auditAt = st?.auditAt ?? ''; settingsAt = st?.settingsAt ?? ''; profilesAt = st?.profilesAt ?? ''; fullAt = typeof st?.fullAt === 'number' ? st.fullAt : 0; slowAt = 0;
+}
 /** Tables whose rows carry whole pictures inside them (quote_images). The periodic full reload leaves them alone; they are still read in full on sign-in and on an explicit refresh, and whenever one of them changes (the change check). */
 const HEAVY_TABLES: readonly string[] = ['quote_images'];
 export async function fetchAll(reuse?: DB): Promise<DB> {

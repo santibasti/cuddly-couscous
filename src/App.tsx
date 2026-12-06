@@ -17,7 +17,7 @@ import { PayrollAutoFill } from '@/components/PayrollAutoFill';
 import { useAnnouncements } from '@/lib/announcements';
 import { fmtStamp } from '@/lib/util';
 import Login from '@/pages/Login';
-import Dashboard from '@/pages/Dashboard';
+const Dashboard = lazy(() => import('@/pages/Dashboard'));   // loaded when needed: it brings the whole charting library, which every phone used to download first
 const Receipts = lazy(() => import('@/pages/Receipts'));
 const Today = lazy(() => import('@/pages/Today'));
 const AiRulebook = lazy(() => import('@/pages/AiRulebook'));
@@ -29,7 +29,7 @@ const Sales = lazy(() => import('@/pages/Sales'));
 const QuoteEditor = lazy(() => import('@/pages/QuoteEditor'));
 import Jobs from '@/pages/Jobs';
 const JobDetail = lazy(() => import('@/pages/JobDetail'));
-import Attendance from '@/pages/Attendance';
+const Attendance = lazy(() => import('@/pages/Attendance'));
 const Employees = lazy(() => import('@/pages/Employees'));
 const EmployeeDetail = lazy(() => import('@/pages/EmployeeDetail'));
 const Payroll = lazy(() => import('@/pages/Payroll'));

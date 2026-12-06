@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CloudError, applyOutbox, diffDB, emptyDB, fromDb, isBusy, isNetworkError, isRuleError, needsFullReload, pageOf, pushChanges, settingsChanged, smallStuffDue, toDb } from './cloud';
+import { CloudError, applyOutbox, diffDB, emptyDB, fromDb, isBusy, isNetworkError, getSyncState, isRuleError, needsFullReload, pageOf, setSyncState, pushChanges, settingsChanged, smallStuffDue, toDb } from './cloud';
 
 const sent: Record<string, unknown>[] = []; const updates: Record<string, unknown>[] = [];
 vi.mock('@supabase/supabase-js', () => ({
@@ -143,5 +143,16 @@ describe('isUnchanged (skip a table only when it is certainly not newer)', () =>
     expect(smallStuffDue(same, { ...o, slowAt: now - 4 * 60000 })).toBe(true);                      // every few minutes anyway (the activity log has no change mark)
     expect(smallStuffDue(null, o)).toBe(true);                                                      // no change check available: as before
     expect(smallStuffDue(same, { ...o, slowAt: 0 })).toBe(true);                                    // never asked yet
+  });
+
+  it('the sync state travels with the saved copy, so opening the app asks only for what changed (it used to reload everything, pictures included, every time the app was opened)', () => {
+    setSyncState({ marks: { jobs: '2026-12-06T01:00:00Z', clients: '2026-12-05T10:00:00Z' }, auditAt: '2026-12-06T00:30:00Z', settingsAt: '2026-12-01T00:00:00Z', profilesAt: '2026-12-02T00:00:00Z', fullAt: 1234 });
+    const st = getSyncState();
+    expect(st.marks).toEqual({ jobs: '2026-12-06T01:00:00Z', clients: '2026-12-05T10:00:00Z' }); expect(st.fullAt).toBe(1234); expect(st.settingsAt).toBe('2026-12-01T00:00:00Z');
+    st.marks.jobs = 'changed after the copy was taken';                                            // the copy is a snapshot: later changes to it do not leak into the real state
+    expect(getSyncState().marks.jobs).toBe('2026-12-06T01:00:00Z');
+    setSyncState(undefined);                                                                       // a saved copy from before this existed (or another person): nothing is remembered ...
+    expect(getSyncState()).toEqual({ marks: {}, auditAt: '', settingsAt: '', profilesAt: '', fullAt: 0 });
+    expect(needsFullReload(false, getSyncState().fullAt, 0)).toBe(true);                           // ... so the next load is a complete one
   });
 });

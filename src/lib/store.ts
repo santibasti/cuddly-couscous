@@ -6,7 +6,7 @@ import { seedDB } from './demoseed';
 import { geoHooks, geoPatch } from './geo-ph';
 import { syncHub } from './sync';
 import { kvDel, kvGet, kvSet } from './outbox';
-import { supabase, fetchProfiles, updateProfile, CLOUD, type JournalEntry, applyOutbox, isNetworkError, currentUserId, emptyDB, adminSetPassword, completeSettings, fetchAll, fetchLatest, fetchProfile, fetchTables, isRuleError, pushChanges, reserveNumbers, signIn, signOut, type SyncTable } from './cloud';
+import { supabase, fetchProfiles, updateProfile, CLOUD, type JournalEntry, applyOutbox, isNetworkError, currentUserId, emptyDB, getSyncState, setSyncState, adminSetPassword, completeSettings, fetchAll, fetchLatest, fetchProfile, fetchTables, isRuleError, pushChanges, reserveNumbers, signIn, signOut, type SyncTable } from './cloud';
 
 type Rows = { [K in TableName]: DB[K] extends (infer R)[] ? R : never };
 type NewRow<T extends TableName> = Omit<Rows[T], keyof Base> & Partial<Base>;
@@ -51,7 +51,7 @@ class Store {
   private saveSnapshot() {
     if (!CLOUD || !this.sessionUser || !settingsOk(this.baseline)) return;
     if (this.snapTimer) clearTimeout(this.snapTimer);
-    this.snapTimer = setTimeout(() => { const u = this.sessionUser; if (!u) return; const b = this.baseline; void kvSet(`snap:${u}`, { at: isoNow(), db: { ...b, audit: b.audit.slice(0, 100), notifications: [] } }); }, 4000);
+    this.snapTimer = setTimeout(() => { const u = this.sessionUser; if (!u) return; const b = this.baseline; void kvSet(`snap:${u}`, { at: isoNow(), sync: getSyncState(), db: { ...b, audit: b.audit.slice(0, 100), notifications: [] } }); }, 4000);
   }
   private flushing = false;
   private lastUid: string | null = null;
@@ -90,10 +90,11 @@ class Store {
     if (!uid && offline) { try { uid = localStorage.getItem('topmop-last-user'); } catch { /* noop */ } }
     if (uid) {
       // open at once from the copy saved on this device and bring in the latest from the server in the background (the first sign-in on a device still waits for the data)
-      let snap = offline ? undefined : await kvGet<{ at: string; db: DB }>(`snap:${uid}`).catch(() => undefined);
+      let snap = offline ? undefined : await kvGet<{ at: string; db: DB; sync?: Parameters<typeof setSyncState>[0] }>(`snap:${uid}`).catch(() => undefined);
       if (snap?.db && !settingsOk(snap.db)) { void kvDel(`snap:${uid}`); snap = undefined; }   // a saved copy without the company settings would crash the screens: load fresh instead
       if (snap?.db) {
         this._db = { ...snap.db, version: 1 }; this.baseline = this._db; this.sessionUser = uid;
+        setSyncState(snap.sync);   // remember what the saved copy already has: the refresh below asks only for what changed since (a copy saved before this existed has no state, so it gets one complete load)
         try { await this.restoreLocal(uid); } catch { /* the saved copy still opens */ }
         this.bootStatus = 'ready'; this.listeners.forEach((l) => l());
         void this.freshen(uid);
@@ -110,7 +111,7 @@ class Store {
   /** Background step after opening from the saved copy: load the latest data and swap it in unless this person already has unsent changes (the regular refresh retries then). */
   private async freshen(uid: string) {
     try {
-      const [prof, db] = await Promise.all([fetchProfile(uid), fetchAll()]);
+      const [prof, db] = await Promise.all([fetchProfile(uid), fetchLatest(this._db)]);   // only the changes (one light request) unless a complete reload is due
       if (!prof || !prof.active) { try { await signOut(); } catch { /* noop */ } this._db = emptyDB(); this.baseline = this._db; this.sessionUser = null; this.pool = {}; this.journal = []; this.listeners.forEach((l) => l()); return; }
       try { localStorage.setItem('topmop-last-user', uid); } catch { /* noop */ }
       if (this._db === this.baseline && !this.flushing && syncHub.getSnapshot().pending === 0) {
@@ -236,8 +237,8 @@ class Store {
   private async refreshCloud(full = false): Promise<boolean> {
     if (!CLOUD || !this.sessionUser || this.flushing || syncHub.getSnapshot().pending > 0 || this._db !== this.baseline || (typeof document !== 'undefined' && document.hidden && !full)) return false;
     this.lastPoll = Date.now();
-    const ver = this._db.version;
-    try { const db = await fetchLatest(this._db, full); this.lastFresh = Date.now(); if (this._db.version === ver && this._db === this.baseline && !this.flushing) { this._db = { ...db, notifications: this._db.notifications, version: ver }; this.baseline = this._db; this.saveSnapshot(); this.listeners.forEach((l) => l()); } else this.listeners.forEach((l) => l()); return true; } catch (e) { console.warn('Background refresh failed; it will be tried again', e); return false; /* offline or slow: try again later */ }
+    const ver = this._db.version; const before = getSyncState();
+    try { const db = await fetchLatest(this._db, full); this.lastFresh = Date.now(); if (this._db.version === ver && this._db === this.baseline && !this.flushing) { this._db = { ...db, notifications: this._db.notifications, version: ver }; this.baseline = this._db; this.saveSnapshot(); this.listeners.forEach((l) => l()); } else { setSyncState(before); this.listeners.forEach((l) => l()); /* the result was not used (the person was editing): forget that it was fetched, or those changes would never be asked for again */ } return true; } catch (e) { console.warn('Background refresh failed; it will be tried again', e); return false; /* offline or slow: try again later */ }
   }
 
   /* ---- subscription ---- */
