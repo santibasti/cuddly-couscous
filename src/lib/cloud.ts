@@ -248,23 +248,27 @@ export async function fetchLatest(cur: DB, full = false): Promise<DB> {
     }
     return [t, rows] as const;
   });
+  const nm: typeof marks = {};   // the new "received up to here" marks: written only when the WHOLE check has succeeded (a failure in the last step used to leave them advanced while the changes were thrown away, so those changes were never asked for again)
   for (const [t, rows] of changes) {
     if (!rows.length) continue;
-    marks[t] = maxOf(rows, 'updated_at', marks[t] ?? '');
+    nm[t] = maxOf(rows, 'updated_at', marks[t] ?? '');
     const list = (cur[t] as unknown as { id: string }[]).slice(); const at = new Map(list.map((r, i) => [r.id, i]));
     for (const r of rows.map((x) => fromDb(x, RENAME[t]) as { id: string })) { const i = at.get(r.id); if (i === undefined) list.push(r); else if (JSON.stringify(list[i]) !== JSON.stringify(r)) list[i] = r; }
     db[t] = list;
   }
-  if (!smallStuffDue(remote as Record<string, string | null> | null, { profilesAt, settingsAt, slowAt })) return db as unknown as DB;   // nothing else to ask: one request for the whole check
+  if (!smallStuffDue(remote as Record<string, string | null> | null, { profilesAt, settingsAt, slowAt })) { Object.assign(marks, nm); return db as unknown as DB; }   // nothing else to ask: one request for the whole check
   const [prof, st, au] = await Promise.all([
     readAll('profiles'),
     supabase().from('settings').select('data, updated_at').eq('id', 'main').gt('updated_at', settingsAt || '1970-01-01T00:00:00Z').maybeSingle(),
     loadAudit(auditAt || '1970-01-01T00:00:00Z'),
   ]);
-  slowAt = Date.now(); profilesAt = maxOf(prof, 'updated_at');
   db.users = prof.map(toUser);
-  if (st.data?.data) { db.settings = await completeSettings(st.data.data as Settings); settingsAt = (st.data.updated_at as string) ?? settingsAt; }
-  if (au.rows.length) { auditAt = maxOf(au.rows, 'at', auditAt); db.audit = [...au.rows.map(toAudit), ...cur.audit].slice(0, 500); }
+  let nextSettingsAt = settingsAt;
+  if (st.data?.data) { db.settings = await completeSettings(st.data.data as Settings); nextSettingsAt = (st.data.updated_at as string) ?? settingsAt; }
+  let nextAuditAt = auditAt;
+  if (au.rows.length) { nextAuditAt = maxOf(au.rows, 'at', auditAt); db.audit = [...au.rows.map(toAudit), ...cur.audit].slice(0, 500); }
+  // everything succeeded: now (and only now) remember how far we have received
+  Object.assign(marks, nm); slowAt = Date.now(); profilesAt = maxOf(prof, 'updated_at'); settingsAt = nextSettingsAt; auditAt = nextAuditAt;
   return db as unknown as DB;
 }
 export async function fetchProfile(uid: string): Promise<UserAccount | null> {
