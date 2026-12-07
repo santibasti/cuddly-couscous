@@ -70,6 +70,9 @@
       ]
     }
   ],
+  "rewrites": [
+    { "source": "/quote/:token", "destination": "/api/quote-link?token=:token" }
+  ],
   "functions": {
     "api/estimate-card.js": {
       "includeFiles": "api/fonts/**"

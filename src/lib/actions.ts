@@ -234,7 +234,7 @@ export function saveQuotation(q: Omit<Quotation, 'id' | 'created_at' | 'updated_
   return store.insert('quotations', { ...q, number: store.nextNumber('QT'), share_token: q.share_token ?? shareToken() } as never);
 }
 const shareToken = () => (uid() + uid()).replace(/-/g, '').slice(0, 24);
-export const quoteLinkUrl = (q: Pick<Quotation, 'share_token'>) => `${location.origin}${location.pathname.replace(/index\.html$/, '')}#/q/${q.share_token}`;
+export const quoteLinkUrl = (q: Pick<Quotation, 'share_token'>) => `${location.origin}/quote/${q.share_token}`;
 /** The client's link for a quotation (made on first use for quotations that were created before links existed). */
 export function quoteLink(id: string): string {
   let q = db().quotations.find((x) => x.id === id)!;

@@ -701,7 +701,7 @@ export async function variationPdf(db: DB, v: Variation, opts: { includeImages?:
 
 export const shareTextQuote = (db: DB, q: Quotation) => {
   const c = db.clients.find((x) => x.id === q.client_id)!; const t = docTotals(q.items, q.discount, q.vat_mode, q.vat_rate);
-  return `Hello ${c.contact_person}, this is ${db.settings.company.name}. Quotation ${q.number} for ${q.scope} — Total ${pm(t.total).replace('PHP', '₱')} (valid until ${fmtDate(q.valid_until)}). ${q.share_token && ['Sent', 'Approved'].includes(q.status) ? `Please review and sign it online: ${location.origin}${location.pathname.replace(/index\.html$/, '')}#/q/${q.share_token}` : 'Please reply to approve or ask questions.'} Thank you!`;
+  return `Hello ${c.contact_person}, this is ${db.settings.company.name}. Quotation ${q.number} for ${q.scope} — Total ${pm(t.total).replace('PHP', '₱')} (valid until ${fmtDate(q.valid_until)}). ${q.share_token && ['Sent', 'Approved'].includes(q.status) ? `Please review and sign it online: ${location.origin}/quote/${q.share_token}` : 'Please reply to approve or ask questions.'} Thank you!`;
 };
 
 /* ---------- QR labels (A4, 3 × 8) ---------- */
