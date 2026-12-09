@@ -7,6 +7,7 @@ import { VariationStep } from './VariationStep';
 import { QuoteImageGallery } from '@/components/QuoteImages';
 import { DeclineJobModal, DiscountSection } from './DiscountPanel';
 import { DraftBar, Stepper } from '@/components/touch';
+import { RemoveFromBillModal } from '@/components/RemoveFromBillModal';
 import { useDraft } from '@/lib/useDraft';
 import { PANEL_AREAS, PANEL_SIDES, addCountedPanelsToBill, confirmScopeNoChanges, savePanels, setQuoteLineMeasured, setScopeChanged } from '@/lib/workflow';
 import { quoteShowsAmounts } from '@/lib/quote-text';
@@ -131,6 +132,7 @@ export function ScopeStep({ wf, job, run }: { wf: JobWorkflow; job: Job; run: bo
   const glass = job.service_codes.some((c) => c === 'GLASS_EXT' || c === 'GLASS_INT');
   const [view, setView] = useState(false);
   const [declineJob, setDeclineJob] = useState(false);
+  const [cut, setCut] = useState(false);
   const { history } = useReview(job);
   const prior = db.jobs.filter((j) => j.id !== job.id && j.client_id === job.client_id && j.site_id === job.site_id && ['Closed', 'Completed'].includes(j.status) && j.start_at < job.start_at).sort((a, b) => b.start_at.localeCompare(a.start_at))[0];
   return (
@@ -184,11 +186,12 @@ export function ScopeStep({ wf, job, run }: { wf: JobWorkflow; job: Job; run: bo
             ? <div className="alert info">Scope confirmed — <b>no changes</b> · {fmtDateTime(wf.conf_at)}. The existing approved scope applies; no new client signature was required.</div>
             : <div className="alert info">Approved and signed by <b>{wf.conf_name}</b> · {fmtDateTime(wf.conf_at)} — final total <b>{money(wf.conf_final_total ?? wf.conf_original_total ?? 0)}</b>{wf.conf_variation_id ? ' (includes approved additional work, recorded as a change order)' : ''}.</div>}
           {history.filter((h) => h.status === 'Rejected').map((h) => <div key={h.id} className="small muted">Offered and declined: {h.number} — {h.items.map((i) => i.description).join('; ')}</div>)}
-          <div className="row">{wf.conf_mode === 'approval' && <button className="btn navy" onClick={() => setView(true)}>View final quote</button>}<button className="btn" onClick={() => attempt(() => conformePdf(db, job))}>Download scope &amp; final quote (PDF)</button></div>
+          <div className="row">{wf.conf_mode === 'approval' && <button className="btn navy" onClick={() => setView(true)}>View final quote</button>}<button className="btn" onClick={() => attempt(() => conformePdf(db, job))}>Download scope &amp; final quote (PDF)</button>{wf.conf_mode !== 'declined' && !wf.closed_at && can('discount.approve') && <button className="btn" onClick={() => setCut(true)}>➖ Reduce signed panels / items (Owner)</button>}</div>
         </div>
       )}
       {signed && wf.start_at && <div><div className="small muted" style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em', margin: '8px 0' }}>Variation approval — additional work during the job</div><VariationStep wf={wf} job={job} run={run} /></div>}
       {signed && !wf.start_at && <div className="small muted">Additional work found after work starts is added here as a variation and needs the client's signature before it begins.</div>}
+      {cut && <RemoveFromBillModal job={job} onClose={() => setCut(false)} />}
       {declineJob && <DeclineJobModal wf={wf} job={job} onClose={() => setDeclineJob(false)} onDone={() => setDeclineJob(false)} />}
       {view && <ClientReview wf={wf} job={job} run={run} onClose={() => setView(false)} />}
     </div>
