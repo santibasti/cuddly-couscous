@@ -8,11 +8,11 @@ export function RatingsWidget() {
   const { db, can } = useAuth();
   if (!can('performance.view')) return null;
   const s = ratingStats(db);
-  const row = (e: (typeof s.rated)[number]) => <li key={e.id}><span><Link to={`/employees/${e.id}`}><b>{e.full_name}</b></Link><span className="small muted"> · {e.position}</span></span><span><span style={{ color: '#f5b83d' }}>{stars(e.rating!)}</span> <b>{e.rating!.toFixed(1)}</b></span></li>;
+  const row = (e: (typeof s.rated)[number]) => <li key={e.id} style={{ flexWrap: 'wrap', minWidth: 0 }}><span><Link to={`/employees/${e.id}`}><b>{e.full_name}</b></Link><span className="small muted"> · {e.position}</span></span><span><span style={{ color: '#f5b83d' }}>{stars(e.rating!)}</span> <b>{e.rating!.toFixed(1)}</b></span></li>;
   return (
     <Card title="Employee ratings" actions={<Link to="/employees" className="btn sm">Scorecards</Link>}>
       {s.avg === undefined ? <Empty>Ratings appear after employees have approved attendance.</Empty> : <>
-        <div className="grid g3" style={{ gridTemplateColumns: 'minmax(150px, .8fr) minmax(0, 1.2fr) minmax(0, 1.2fr)', alignItems: 'start' }}>
+        <div className="grid g3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', alignItems: 'start' }}>
           <div>
             <div className="small muted" style={{ textTransform: 'uppercase', fontWeight: 650, letterSpacing: '.05em' }}>Team average</div>
             <div style={{ fontSize: 34, fontWeight: 750, lineHeight: 1.1 }}>{s.avg.toFixed(1)} <span className="muted" style={{ fontSize: 16 }}>/ 5</span></div>
