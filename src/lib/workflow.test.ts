@@ -1522,6 +1522,23 @@ describe('Job Order Confirmation', () => {
   });
 });
 
+describe('reducing what the client already signed', () => {
+  it('only the Owner can take panels off a bill after the client signed; before signing the office still can', async () => {
+    await as('owner@topmop.ph');
+    const { job } = scenario('SIGNCUT', db().employees[3].id);
+    const wf = W.openWorkflow(job.id);
+    const f = { description: 'Glass panels', qty: 1, unit: 'panel', rate: 140, message: 'Client wants fewer panels', agreed_by: 'Ms. Reyes', agreed_via: 'Phone call' };
+    await as('ops@topmop.ph');
+    expect(() => W.reduceBill(job.id, f)).not.toThrow();        // not signed yet: office can
+    await as('owner@topmop.ph');
+    store.update('workflows', wf.id, { conf_mode: 'approval', conf_at: '2030-01-02T09:00' } as never);
+    await as('ops@topmop.ph');
+    expect(() => W.reduceBill(job.id, f)).toThrow(/only the Owner/);
+    await as('owner@topmop.ph');
+    expect(() => W.reduceBill(job.id, f)).not.toThrow();
+  });
+});
+
 describe('attendance approves itself at the site check-in', () => {
   it('approves a late, pending clock-in of a crew member marked present, linking it to the job', async () => {
     await as('owner@topmop.ph');

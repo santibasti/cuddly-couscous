@@ -469,6 +469,8 @@ export function reduceBill(jobId: string, f: BillAddInput): Variation {
   const job = db().jobs.find((j) => j.id === jobId) ?? fail('Job not found.');
   if (['Cancelled', 'Declined'].includes(job.status)) fail('This job is cancelled — nothing can be removed from its bill.');
   if (jobHasInvoice(jobId)) fail('This job is already invoiced. Reverse the invoice first, remove the service, then invoice again.');
+  const signedWf = db().workflows.find((w) => w.job_id === jobId && !w.deleted_at);
+  if (signedWf?.conf_at && signedWf.conf_mode !== 'declined' && !store.can('discount.approve')) fail('The client has already signed this job. Reducing what they signed (for example fewer panels) is a special change that only the Owner can make.');
   if (!f.description.trim()) fail('Enter what is being removed (for example "Package 2 — Solar panel cleaning").');
   if (!(f.qty > 0)) fail('Enter how many are removed (quantity).');
   if (!(f.rate > 0)) fail('Enter the rate per unit of what is removed.');
