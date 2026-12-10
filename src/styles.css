@@ -806,6 +806,8 @@ body.dark .crpaper .check, body.dark .crpaper label, body.dark .crpaper .small {
 
 /* quotation line items: roomy Qty / Unit fields; on tablets and phones each line becomes a labelled card so every value can be seen */
 .qlines input { min-width: 0; width: 100%; }
+.qlines .ql-desc .check { display: flex; align-items: center; gap: 8px; margin-top: 8px; white-space: normal; }
+.qlines .ql-desc .check input[type=checkbox] { flex: none; width: 22px; min-height: 0; height: 22px; padding: 0; }
 .qlines td[data-label="Qty"] input, .qlines td[data-label="Unit"] input { text-align: center; font-weight: 600; }
 @media (max-width: 1000px) {
   .qlines, .qlines tbody, .qlines tr, .qlines td { display: block; width: auto; }
@@ -814,7 +816,7 @@ body.dark .crpaper .check, body.dark .crpaper label, body.dark .crpaper .small {
   .qlines tbody td { padding: 0; border: 0; }
   .qlines tbody td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
   .qlines .ql-desc { grid-column: 1 / -1; padding-right: 34px; }
-  .qlines tbody td input { min-height: 46px; font-size: 16px; }
+  .qlines tbody td input:not([type=checkbox]) { min-height: 46px; font-size: 16px; }
   .qlines .ql-amt { grid-column: 1 / 2; align-self: end; text-align: left; font-size: 17px; font-weight: 800; }
   .qlines .ql-x { position: absolute; top: 8px; right: 8px; }
   .qlines tbody tr:has(td[colspan]) { display: block; border: 0; }
