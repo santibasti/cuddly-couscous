@@ -64,9 +64,11 @@ class Store {
       syncHub.setFlusher(() => this.flushCloud());
       if (typeof window !== 'undefined') {
         // check for other people's changes: every 20 seconds for the Owner (who approves discounts and decisions others are waiting on), every 30 seconds for everyone else (one light 'what changed?' request each time)
-        setInterval(() => { this.startNudge(); const gap = this.user?.role === 'owner' ? 20000 : 30000; if (Date.now() - this.lastPoll >= gap - 1000) void this.refreshCloud(); }, 10000);
+        setInterval(() => { this.startNudge(); const gap = this.user?.role === 'owner' ? 20000 : 30000; if (Date.now() - this.lastPoll >= gap - 1000) { const stalled = this.lastFresh > 0 && Date.now() - this.lastFresh > 180000; void this.refreshCloud(stalled, stalled); } }, 10000); // nothing received for 3 minutes: do a complete check, not the small one
         // coming back to the app: pull the latest at once if the data is a little old
-        document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - this.lastFresh > 30000) void this.refreshCloud(); });
+        let hiddenAt = 0;
+        // coming back to the app after a while (iPhone freezes background pages): take everything again, not just the small 'what changed' check
+        document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); return; } const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0; if (away > 120000 || Date.now() - this.lastFresh > 180000) void this.refreshCloud(true, true); else if (Date.now() - this.lastFresh > 30000) void this.refreshCloud(); });
       }
       void this.bootCloud();
       return;
@@ -234,11 +236,11 @@ class Store {
       supabase().channel('store-nudge').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'agent_events' }, () => { if (Date.now() - this.nudgedAt < 8000) return; this.nudgedAt = Date.now(); setTimeout(() => void this.refreshCloud(), 1500); }).subscribe();
     } catch { this.nudgeOn = false; /* the regular refresh still works */ }
   }
-  private async refreshCloud(full = false): Promise<boolean> {
+  private async refreshCloud(full = false, keepHeavy = false): Promise<boolean> {
     if (!CLOUD || !this.sessionUser || this.flushing || syncHub.getSnapshot().pending > 0 || this._db !== this.baseline || (typeof document !== 'undefined' && document.hidden && !full)) return false;
     this.lastPoll = Date.now();
     const ver = this._db.version; const before = getSyncState();
-    try { const db = await fetchLatest(this._db, full); this.lastFresh = Date.now(); if (this._db.version === ver && this._db === this.baseline && !this.flushing) { this._db = { ...db, notifications: this._db.notifications, version: ver }; this.baseline = this._db; this.saveSnapshot(); this.listeners.forEach((l) => l()); } else { setSyncState(before); this.listeners.forEach((l) => l()); /* the result was not used (the person was editing): forget that it was fetched, or those changes would never be asked for again */ } return true; } catch (e) { console.warn('Background refresh failed; it will be tried again', e); return false; /* offline or slow: try again later */ }
+    try { const db = await fetchLatest(this._db, full, keepHeavy); this.lastFresh = Date.now(); if (this._db.version === ver && this._db === this.baseline && !this.flushing) { this._db = { ...db, notifications: this._db.notifications, version: ver }; this.baseline = this._db; this.saveSnapshot(); this.listeners.forEach((l) => l()); } else { setSyncState(before); this.listeners.forEach((l) => l()); /* the result was not used (the person was editing): forget that it was fetched, or those changes would never be asked for again */ } return true; } catch (e) { console.warn('Background refresh failed; it will be tried again', e); return false; /* offline or slow: try again later */ }
   }
 
   /* ---- subscription ---- */

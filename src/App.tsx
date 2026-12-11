@@ -119,6 +119,7 @@ function Shell() {
     try { const r = await store.pullNow(); toast(r === 'busy' ? 'Some changes are still being sent — try again in a moment.' : r === 'offline' ? 'No connection right now.' : 'Up to date', r === 'updated' ? 'ok' : 'err'); } finally { setRefreshing(false); }
   };
   const [, setTick] = useState(0);
+  useEffect(() => { if (!CLOUD) return; const t = setInterval(() => setTick((x) => x + 1), 20000); return () => clearInterval(t); }, []); // keeps the 'x minutes old' warning current
   const [bell, setBell] = useState(false);
   useEffect(() => { preloadPages(); }, []);
   const bellRef = useRef<HTMLDivElement>(null);
@@ -174,6 +175,7 @@ function Shell() {
           <button className="icon-btn" onClick={() => { setTheme(getTheme() === 'dark' ? 'light' : 'dark'); setTick((x) => x + 1); }} aria-label="Switch dark / light appearance" title={getTheme() === 'dark' ? 'Switch to light' : 'Switch to dark'}>{getTheme() === 'dark' ? '☀' : '☾'}</button>
           <SyncBadge />
           {CLOUD && <button className="icon-btn" disabled={refreshing} onClick={() => void refreshNow()} aria-label="Refresh now" title={`Refresh now${store.lastPull ? ` · updated ${new Date(store.lastPull).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}` : ''}`}><span className={refreshing ? 'spin' : ''} style={{ display: 'inline-block' }}>↻</span></button>}
+          {CLOUD && store.lastPull > 0 && Date.now() - store.lastPull > 120000 && <button className="small" onClick={() => void refreshNow()} title="This screen has not received anything new for a while — tap to refresh" style={{ background: 'none', border: 0, color: 'var(--amber)', fontWeight: 700, padding: '0 4px' }}>⚠ {Math.floor((Date.now() - store.lastPull) / 60000)}m old</button>}
           {CLOUD && store.lastPull > 0 && <span className="muted small hide-sm" title="When this screen last got the latest data">Updated {new Date(store.lastPull).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}</span>}
           <span className="muted small hide-sm">Asia/Manila</span>
           <div className="rel" ref={bellRef}>
