@@ -10,6 +10,16 @@ export const JO_STATUSES: JobOrderStatus[] = ['Draft', 'Sent to Client', 'Revise
 /** A booking that has been confirmed and not yet finished or cancelled. */
 export const ORDER_JOB_STATUSES = ['Confirmed', 'Dispatch Checklist Pending', 'Dispatched', 'On Site', 'In Progress'];
 export const WEATHER_NOTE = 'The schedule may change because of unsafe weather or site-access conditions. We will contact you as early as possible to agree a new time.';
+/** How glass panels are counted (shown on the client's Job Order for window / glass cleaning). The wording matches the panel counter the crew uses on site. */
+export const GLASS_COUNT_RULES: { title: string; rule: string; result: string }[] = [
+  { title: 'Standard panel', rule: '2 m × 1 m or smaller', result: '1 panel' },
+  { title: 'Oversized panel', rule: 'More than 2 m × 1 m', result: '2 panels' },
+  { title: 'Small windows', rule: 'Small windows, such as toilet windows, are combined with other small panels.', result: 'Combined = 1 panel' },
+];
+export const GLASS_SIDE_LEAD = 'One panel each side.';
+export const GLASS_SIDE_NOTE = 'The exterior and the interior of the glass are counted separately, one panel for each side.';
+export const GLASS_COUNT_NOTE = 'The final panel count is subject to actual measurement and site verification.';
+export const showsGlassCount = (c: { service_types: string[]; crew_copy?: boolean }) => !c.crew_copy && c.service_types.some((n) => /glass|window/i.test(n));
 export const CHANGE_NOTE = 'Additional work, changes in scope or extra charges need your approval before the work starts.';
 export const PREPARE = ['Site access: let building security / administration know the crew is coming and arrange passes or permits if needed.', 'Water and electricity: please make sure both are available at the work area if the service needs them.', 'Clear work areas: move vehicles, furniture and valuables away from the areas to be cleaned.', 'Contact person: someone who can open the site and approve the work should be reachable on the day.'];
 

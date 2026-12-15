@@ -1,7 +1,7 @@
 // Client-facing Job Order Confirmation PDF (A4, large readable type for tablets). Built only from the saved Job Order content.
 import { logoDataUrl } from './logo';
 import type { JobOrder } from './types';
-import { CHANGE_NOTE, PREPARE, WEATHER_NOTE, orderLabel } from './joborder-core';
+import { CHANGE_NOTE, GLASS_COUNT_NOTE, GLASS_COUNT_RULES, GLASS_SIDE_LEAD, GLASS_SIDE_NOTE, PREPARE, WEATHER_NOTE, orderLabel, showsGlassCount } from './joborder-core';
 import { DEFAULT_TECHNOLOGY } from './quote-text';
 import { fmtDate } from './util';
 
@@ -127,6 +127,25 @@ export async function buildJobOrderPdf(o: JobOrder, opts: { generatedBy?: string
   const team = [c.team.leader ? `Team Leader: ${c.team.leader}` : 'Team assignment to follow.', ...(c.team.leader && c.team.crew.length ? [`Crew: ${c.team.crew.join(', ')}`] : []), `Service vehicle: ${c.vehicle ? c.vehicle.name + (c.vehicle.code ? '  |  ' + c.vehicle.code : '') : 'to be confirmed'}`];
   const th = team.reduce((n, l) => n + lines(l, CW - 12, 9.8).length, 0) * 4.7 + 7; need(th + 2); accentCard(M, CW, th); let tk = y + 6.2; for (const l of team) for (const part of lines(l, CW - 12, 9.8)) { txt(part, M + 6, tk, { size: 9.8 }); tk += 4.7; } y += th + 4;
   if (c.access_notes.length) { section('Safety and access notes / your requirements'); for (const n of c.access_notes) para(`- ${n}`, M + 2, CW - 2, 9.4, 4.5); y += 2; }
+
+  // ---- how we count glass panels ----
+  if (showsGlassCount(c)) {
+    section('How we count glass panels');
+    const gw = (CW - 8) / 3; const gh = 31; need(gh + 24);
+    GLASS_COUNT_RULES.forEach((r, i) => {
+      const x = M + i * (gw + 4);
+      doc.setFillColor(...SOFT); doc.roundedRect(x, y, gw, gh, 2, 2, 'F'); doc.setFillColor(...TEAL); doc.rect(x + 2, y, gw - 4, 1.2, 'F');
+      txt(r.title.toUpperCase(), x + gw / 2, y + 6.5, { size: 7.2, bold: true, color: MUTED, align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.6); doc.setTextColor(...INK);
+      const rl = lines(r.rule, gw - 8, 8.6).slice(0, 3); rl.forEach((l, k) => doc.text(l, x + gw / 2, y + 11.2 + k * 3.9, { align: 'center' }));
+      txt(r.result, x + gw / 2, y + gh - 3.6, { size: 10.5, bold: true, color: NAVY, align: 'center' });
+    });
+    y += gh + 4;
+    const gn = [`${GLASS_SIDE_LEAD} ${GLASS_SIDE_NOTE}`, GLASS_COUNT_NOTE];
+    const gnh = gn.reduce((n, l) => n + lines(l, CW - 12, 9.2).length, 0) * 4.4 + 7; need(gnh + 2); accentCard(M, CW, gnh);
+    let gk = y + 5.6; for (const l of gn) { for (const part of lines(l, CW - 12, 9.2)) { txt(part, M + 6, gk, { size: 9.2, color: l === GLASS_COUNT_NOTE ? MUTED : INK }); gk += 4.4; } }
+    y += gnh + 4;
+  }
 
   // ---- what to prepare ----
   section('What to prepare');

@@ -1,7 +1,7 @@
 // On-screen Job Order Confirmation — the same premium layout as the PDF. Used for the review page and for the page the client opens from the share link.
 import { LOGO_SMALL_URL } from '@/lib/logo';
 import type { JobOrder, JobOrderContent } from '@/lib/types';
-import { CHANGE_NOTE, PREPARE, WEATHER_NOTE, orderLabel } from '@/lib/joborder-core';
+import { CHANGE_NOTE, GLASS_COUNT_NOTE, GLASS_COUNT_RULES, GLASS_SIDE_LEAD, GLASS_SIDE_NOTE, PREPARE, WEATHER_NOTE, orderLabel, showsGlassCount } from '@/lib/joborder-core';
 import { DEFAULT_TECHNOLOGY } from '@/lib/quote-text';
 import { fmtDate, money } from '@/lib/util';
 import { LineItems, TermsList } from './LineItems';
@@ -66,6 +66,11 @@ export function JobOrderDocument({ order, showVip = true }: { order: View; showV
       <div className="pd-card">{c.team.leader ? <><div>Team Leader: <b>{c.team.leader}</b></div>{c.team.crew.length > 0 && <div>Crew: {c.team.crew.join(', ')}</div>}</> : <div>Team assignment to follow.</div>}<div className="pd-veh">Service vehicle: {c.vehicle ? <b>🚚 {c.vehicle.name}{c.vehicle.code ? ` · ${c.vehicle.code}` : ''}</b> : <span className="muted">to be confirmed</span>}</div></div>
 
       {c.access_notes.length > 0 && <><div className="pd-h">Safety and access notes / your requirements</div><ul className="pd-bul">{c.access_notes.map((n, i) => <li key={i}>{n}</li>)}</ul></>}
+      {showsGlassCount(c) && <>
+        <div className="pd-h">How we count glass panels</div>
+        <div className="pd-gc">{GLASS_COUNT_RULES.map((r) => <div key={r.title} className="pd-gcard"><div className="pd-k">{r.title}</div><div className="pd-gr">{r.rule}</div><div className="pd-gv">{r.result}</div></div>)}</div>
+        <div className="pd-card pd-gnote"><div><b>{GLASS_SIDE_LEAD}</b> {GLASS_SIDE_NOTE}</div><div className="pd-small">{GLASS_COUNT_NOTE}</div></div>
+      </>}
       <div className="pd-h">What to prepare</div>
       <ul className="pd-bul">{PREPARE.map((n) => <li key={n}>{n}</li>)}</ul>
       {c.disclaimer?.trim() && <><div className="pd-h">Service disclaimer</div>{c.disclaimer.trim().split(/\n\s*\n/).map((t, i) => <p key={i} className="pd-small">{t}</p>)}</>}
