@@ -791,6 +791,7 @@ body.dark .joc .alert.warn { background: #fdf3dc; border-color: #efd28f; color: 
 .pd-small { color: var(--pd-mut); font-size: 13px; }
 .pd-gc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .pd-gcard { background: var(--pd-soft); border-top: 4px solid var(--pd-teal); border-radius: 8px; padding: 12px 14px; text-align: center; break-inside: avoid; }
+.pd-gsvg { display: block; width: 100%; max-width: 190px; height: auto; margin: 8px auto 2px; }
 .pd-gcard .pd-gr { font-size: 13px; margin: 6px 0 8px; min-height: 2.6em; }
 .pd-gcard .pd-gv { font-size: 18px; font-weight: 800; color: var(--pd-navy); }
 .pd-gnote { margin-top: 10px; display: grid; gap: 6px; font-size: 13.5px; break-inside: avoid; }

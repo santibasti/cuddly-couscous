@@ -1,7 +1,7 @@
 // Client-facing Job Order Confirmation PDF (A4, large readable type for tablets). Built only from the saved Job Order content.
 import { logoDataUrl } from './logo';
 import type { JobOrder } from './types';
-import { CHANGE_NOTE, GLASS_COUNT_NOTE, GLASS_COUNT_RULES, GLASS_SIDE_LEAD, GLASS_SIDE_NOTE, PREPARE, WEATHER_NOTE, orderLabel, showsGlassCount } from './joborder-core';
+import { CHANGE_NOTE, GLASS_COUNT_NOTE, GLASS_COUNT_RULES, GLASS_DIAGRAMS, GLASS_SIDE_LEAD, GLASS_SIDE_NOTE, PREPARE, WEATHER_NOTE, orderLabel, showsGlassCount } from './joborder-core';
 import { DEFAULT_TECHNOLOGY } from './quote-text';
 import { fmtDate } from './util';
 
@@ -131,13 +131,20 @@ export async function buildJobOrderPdf(o: JobOrder, opts: { generatedBy?: string
   // ---- how we count glass panels ----
   if (showsGlassCount(c)) {
     section('How we count glass panels');
-    const gw = (CW - 8) / 3; const gh = 31; need(gh + 24);
+    const gw = (CW - 8) / 3; const gh = 56; need(gh + 24);
     GLASS_COUNT_RULES.forEach((r, i) => {
       const x = M + i * (gw + 4);
       doc.setFillColor(...SOFT); doc.roundedRect(x, y, gw, gh, 2, 2, 'F'); doc.setFillColor(...TEAL); doc.rect(x + 2, y, gw - 4, 1.2, 'F');
       txt(r.title.toUpperCase(), x + gw / 2, y + 6.5, { size: 7.2, bold: true, color: MUTED, align: 'center' });
+      // the small drawing (shared with the page): 120 x 60 units
+      const sc = (gw - 10) / 120; const ox = x + 5; const oy = y + 9; const hex = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+      for (const g of GLASS_DIAGRAMS[r.key]) {
+        if (g.t === 'rect') { doc.setLineWidth((g.sw ?? 1) * sc); if (g.fill) doc.setFillColor(...hex(g.fill)); if (g.stroke) doc.setDrawColor(...hex(g.stroke)); doc.rect(ox + g.x * sc, oy + g.y * sc, g.w * sc, g.h * sc, g.fill && g.stroke ? 'FD' : g.fill ? 'F' : 'S'); }
+        else if (g.t === 'line') { doc.setDrawColor(...hex(g.stroke)); doc.setLineWidth(g.sw * sc); doc.setLineDashPattern(g.dash ? [1.1, 0.8] : [], 0); doc.line(ox + g.x1 * sc, oy + g.y1 * sc, ox + g.x2 * sc, oy + g.y2 * sc); doc.setLineDashPattern([], 0); }
+        else { txt(g.s, ox + g.x * sc, oy + g.y * sc, { size: g.size * sc * 2.83, bold: g.bold, color: hex(g.color), align: g.anchor === 'middle' ? 'center' : g.anchor === 'end' ? 'right' : 'left' }); }
+      }
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.6); doc.setTextColor(...INK);
-      const rl = lines(r.rule, gw - 8, 8.6).slice(0, 3); rl.forEach((l, k) => doc.text(l, x + gw / 2, y + 11.2 + k * 3.9, { align: 'center' }));
+      const rl = lines(r.rule, gw - 8, 8.6).slice(0, 3); rl.forEach((l, k) => doc.text(l, x + gw / 2, y + 9 + 60 * sc + 5 + k * 3.9, { align: 'center' }));
       txt(r.result, x + gw / 2, y + gh - 3.6, { size: 10.5, bold: true, color: NAVY, align: 'center' });
     });
     y += gh + 4;

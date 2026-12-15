@@ -11,13 +11,27 @@ export const JO_STATUSES: JobOrderStatus[] = ['Draft', 'Sent to Client', 'Revise
 export const ORDER_JOB_STATUSES = ['Confirmed', 'Dispatch Checklist Pending', 'Dispatched', 'On Site', 'In Progress'];
 export const WEATHER_NOTE = 'The schedule may change because of unsafe weather or site-access conditions. We will contact you as early as possible to agree a new time.';
 /** How glass panels are counted (shown on the client's Job Order for window / glass cleaning). The wording matches the panel counter the crew uses on site. */
-export const GLASS_COUNT_RULES: { title: string; rule: string; result: string }[] = [
-  { title: 'Standard panel', rule: '2 m × 1 m or smaller', result: '1 panel' },
-  { title: 'Oversized panel', rule: 'More than 2 m × 1 m', result: '2 panels' },
-  { title: 'Small windows', rule: 'Small windows, such as toilet windows, are combined with other small panels.', result: 'Combined = 1 panel' },
+export const GLASS_COUNT_RULES: { key: 'standard' | 'oversized' | 'small'; title: string; rule: string; result: string }[] = [
+  { key: 'standard', title: 'Standard panel', rule: '2 m × 1 m or smaller', result: '1 panel' },
+  { key: 'oversized', title: 'Oversized panel', rule: 'More than 2 m × 1 m', result: '2 panels' },
+  { key: 'small', title: 'Small windows', rule: 'Small windows, such as toilet windows, are combined with other small panels.', result: 'Combined = 1 panel' },
 ];
+/** Small line drawings for the three counting rules, in a 120 x 60 box. One description feeds both the page (SVG) and the PDF. */
+export type GShape =
+  | { t: 'rect'; x: number; y: number; w: number; h: number; fill?: string; stroke?: string; sw?: number; dash?: boolean }
+  | { t: 'line'; x1: number; y1: number; x2: number; y2: number; stroke: string; sw: number; dash?: boolean }
+  | { t: 'text'; x: number; y: number; s: string; size: number; bold?: boolean; color: string; anchor: 'start' | 'middle' | 'end' };
+const NAVY_ = '#0B2545', TEAL_ = '#0e9aa7', GLASS_ = '#cfe8f3', MUTED_ = '#5d7186';
+const arrowV = (x: number, y1: number, y2: number): GShape[] => [{ t: 'line', x1: x, y1, x2: x, y2, stroke: TEAL_, sw: 1.2 }, { t: 'line', x1: x - 2.2, y1: y1 + 3, x2: x, y2: y1, stroke: TEAL_, sw: 1.2 }, { t: 'line', x1: x + 2.2, y1: y1 + 3, x2: x, y2: y1, stroke: TEAL_, sw: 1.2 }, { t: 'line', x1: x - 2.2, y1: y2 - 3, x2: x, y2, stroke: TEAL_, sw: 1.2 }, { t: 'line', x1: x + 2.2, y1: y2 - 3, x2: x, y2, stroke: TEAL_, sw: 1.2 }];
+const arrowH = (y: number, x1: number, x2: number): GShape[] => [{ t: 'line', x1, y1: y, x2, y2: y, stroke: TEAL_, sw: 1.2 }, { t: 'line', x1: x1 + 3, y1: y - 2.2, x2: x1, y2: y, stroke: TEAL_, sw: 1.2 }, { t: 'line', x1: x1 + 3, y1: y + 2.2, x2: x1, y2: y, stroke: TEAL_, sw: 1.2 }, { t: 'line', x1: x2 - 3, y1: y - 2.2, x2, y2: y, stroke: TEAL_, sw: 1.2 }, { t: 'line', x1: x2 - 3, y1: y + 2.2, x2, y2: y, stroke: TEAL_, sw: 1.2 }];
+const pane = (x: number, y: number, w: number, h: number): GShape[] => [{ t: 'rect', x, y, w, h, fill: GLASS_, stroke: NAVY_, sw: 2 }, { t: 'line', x1: x + w * 0.25, y1: y + h * 0.8, x2: x + w * 0.7, y2: y + h * 0.2, stroke: '#ffffff', sw: 1.6 }];
+export const GLASS_DIAGRAMS: Record<'standard' | 'oversized' | 'small', GShape[]> = {
+  standard: [...pane(49, 4, 22, 44), ...arrowV(40, 4, 48), { t: 'text', x: 36, y: 28, s: '2 m max', size: 6.5, bold: true, color: MUTED_, anchor: 'end' }, ...arrowH(54, 49, 71), { t: 'text', x: 76, y: 57, s: '1 m max', size: 6.5, bold: true, color: MUTED_, anchor: 'start' }],
+  oversized: [...pane(44, 2, 32, 50), { t: 'line', x1: 44, y1: 27, x2: 76, y2: 27, stroke: TEAL_, sw: 1.4, dash: true }, { t: 'text', x: 60, y: 18, s: '1', size: 9, bold: true, color: NAVY_, anchor: 'middle' }, { t: 'text', x: 60, y: 43, s: '2', size: 9, bold: true, color: NAVY_, anchor: 'middle' }, ...arrowV(35, 2, 52), { t: 'text', x: 31, y: 29, s: '> 2 m', size: 6.5, bold: true, color: MUTED_, anchor: 'end' }, ...arrowH(57, 44, 76), { t: 'text', x: 81, y: 59.5, s: '> 1 m', size: 6.5, bold: true, color: MUTED_, anchor: 'start' }],
+  small: [...pane(12, 6, 22, 18), ...pane(49, 6, 22, 18), ...pane(86, 6, 22, 18), { t: 'line', x1: 12, y1: 30, x2: 12, y2: 36, stroke: TEAL_, sw: 1.4 }, { t: 'line', x1: 12, y1: 36, x2: 108, y2: 36, stroke: TEAL_, sw: 1.4 }, { t: 'line', x1: 108, y1: 36, x2: 108, y2: 30, stroke: TEAL_, sw: 1.4 }, { t: 'line', x1: 60, y1: 36, x2: 60, y2: 41, stroke: TEAL_, sw: 1.4 }],
+};
 export const GLASS_SIDE_LEAD = 'One panel each side.';
-export const GLASS_SIDE_NOTE = 'The exterior and the interior of the glass are counted separately, one panel for each side.';
+export const GLASS_SIDE_NOTE = 'The exterior side and the interior side of the glass each count as 1 panel.';
 export const GLASS_COUNT_NOTE = 'The final panel count is subject to actual measurement and site verification.';
 export const showsGlassCount = (c: { service_types: string[]; crew_copy?: boolean }) => !c.crew_copy && c.service_types.some((n) => /glass|window/i.test(n));
 export const CHANGE_NOTE = 'Additional work, changes in scope or extra charges need your approval before the work starts.';

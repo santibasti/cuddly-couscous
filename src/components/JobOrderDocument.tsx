@@ -1,7 +1,7 @@
 // On-screen Job Order Confirmation — the same premium layout as the PDF. Used for the review page and for the page the client opens from the share link.
 import { LOGO_SMALL_URL } from '@/lib/logo';
 import type { JobOrder, JobOrderContent } from '@/lib/types';
-import { CHANGE_NOTE, GLASS_COUNT_NOTE, GLASS_COUNT_RULES, GLASS_SIDE_LEAD, GLASS_SIDE_NOTE, PREPARE, WEATHER_NOTE, orderLabel, showsGlassCount } from '@/lib/joborder-core';
+import { CHANGE_NOTE, GLASS_COUNT_NOTE, GLASS_COUNT_RULES, GLASS_DIAGRAMS, GLASS_SIDE_LEAD, GLASS_SIDE_NOTE, PREPARE, WEATHER_NOTE, orderLabel, showsGlassCount } from '@/lib/joborder-core';
 import { DEFAULT_TECHNOLOGY } from '@/lib/quote-text';
 import { fmtDate, money } from '@/lib/util';
 import { LineItems, TermsList } from './LineItems';
@@ -68,7 +68,7 @@ export function JobOrderDocument({ order, showVip = true }: { order: View; showV
       {c.access_notes.length > 0 && <><div className="pd-h">Safety and access notes / your requirements</div><ul className="pd-bul">{c.access_notes.map((n, i) => <li key={i}>{n}</li>)}</ul></>}
       {showsGlassCount(c) && <>
         <div className="pd-h">How we count glass panels</div>
-        <div className="pd-gc">{GLASS_COUNT_RULES.map((r) => <div key={r.title} className="pd-gcard"><div className="pd-k">{r.title}</div><div className="pd-gr">{r.rule}</div><div className="pd-gv">{r.result}</div></div>)}</div>
+        <div className="pd-gc">{GLASS_COUNT_RULES.map((r) => <div key={r.title} className="pd-gcard"><div className="pd-k">{r.title}</div><svg viewBox="0 0 120 60" className="pd-gsvg" role="img" aria-label={r.title}>{GLASS_DIAGRAMS[r.key].map((g, i) => g.t === 'rect' ? <rect key={i} x={g.x} y={g.y} width={g.w} height={g.h} fill={g.fill ?? 'none'} stroke={g.stroke} strokeWidth={g.sw} /> : g.t === 'line' ? <line key={i} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke={g.stroke} strokeWidth={g.sw} strokeDasharray={g.dash ? '3 2' : undefined} strokeLinecap="round" /> : <text key={i} x={g.x} y={g.y} fontSize={g.size} fontWeight={g.bold ? 700 : 400} fill={g.color} textAnchor={g.anchor} fontFamily="Arial, Helvetica, sans-serif">{g.s}</text>)}</svg><div className="pd-gr">{r.rule}</div><div className="pd-gv">{r.result}</div></div>)}</div>
         <div className="pd-card pd-gnote"><div><b>{GLASS_SIDE_LEAD}</b> {GLASS_SIDE_NOTE}</div><div className="pd-small">{GLASS_COUNT_NOTE}</div></div>
       </>}
       <div className="pd-h">What to prepare</div>
