@@ -6,7 +6,7 @@ import { seedDB } from './demoseed';
 import { geoHooks, geoPatch } from './geo-ph';
 import { syncHub } from './sync';
 import { kvDel, kvGet, kvSet } from './outbox';
-import { supabase, fetchProfiles, updateProfile, CLOUD, type JournalEntry, applyOutbox, isNetworkError, currentUserId, emptyDB, getSyncState, setSyncState, adminSetPassword, completeSettings, fetchAll, fetchLatest, fetchProfile, fetchTables, isRuleError, pushChanges, reserveNumbers, signIn, signOut, type SyncTable } from './cloud';
+import { supabase, fetchProfiles, updateProfile, CLOUD, type JournalEntry, applyOutbox, isNetworkError, currentUserId, emptyDB, getSyncState, setSyncState, adminSetPassword, completeSettings, fetchAll, fetchLatest, tablesBehind, fetchProfile, fetchTables, isRuleError, pushChanges, reserveNumbers, signIn, signOut, type SyncTable } from './cloud';
 
 type Rows = { [K in TableName]: DB[K] extends (infer R)[] ? R : never };
 type NewRow<T extends TableName> = Omit<Rows[T], keyof Base> & Partial<Base>;
@@ -64,7 +64,7 @@ class Store {
       syncHub.setFlusher(() => this.flushCloud());
       if (typeof window !== 'undefined') {
         // check for other people's changes: every 20 seconds for the Owner (who approves discounts and decisions others are waiting on), every 30 seconds for everyone else (one light 'what changed?' request each time)
-        setInterval(() => { this.startNudge(); const gap = this.user?.role === 'owner' ? 20000 : 30000; if (Date.now() - this.lastPoll >= gap - 1000) { const stalled = this.lastFresh > 0 && Date.now() - this.lastFresh > 180000; void this.refreshCloud(stalled, stalled); } }, 10000); // nothing received for 3 minutes: do a complete check, not the small one
+        setInterval(() => { this.startNudge(); const gap = this.user?.role === 'owner' ? 20000 : 30000; if (Date.now() - this.lastPoll >= gap - 1000) { const stalled = this.lastFresh > 0 && Date.now() - this.lastFresh > 180000; void this.refreshCloud(stalled, stalled); void this.countCheck(); } }, 10000); // nothing received for 3 minutes: do a complete check, not the small one
         // coming back to the app: pull the latest at once if the data is a little old
         let hiddenAt = 0;
         // coming back to the app after a while (iPhone freezes background pages): take everything again, not just the small 'what changed' check
@@ -235,6 +235,13 @@ class Store {
     try {
       supabase().channel('store-nudge').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'agent_events' }, () => { if (Date.now() - this.nudgedAt < 8000) return; this.nudgedAt = Date.now(); setTimeout(() => void this.refreshCloud(), 1500); }).subscribe();
     } catch { this.nudgeOn = false; /* the regular refresh still works */ }
+  }
+  /** Every 10 minutes: count the rows of the important tables on the server; if this screen holds fewer, take a complete copy (pictures kept). */
+  private lastCount = 0;
+  private async countCheck() {
+    if (!CLOUD || !this.sessionUser || typeof document !== 'undefined' && document.hidden || Date.now() - this.lastCount < 10 * 60000 || this._db !== this.baseline || this.flushing || syncHub.getSnapshot().pending > 0) return;
+    this.lastCount = Date.now();
+    try { const behind = await tablesBehind(this._db); if (behind.length) { console.warn('This screen was missing rows in', behind.join(', '), '- taking a complete copy'); await this.refreshCloud(true, true); } } catch { /* the next check tries again */ }
   }
   private async refreshCloud(full = false, keepHeavy = false): Promise<boolean> {
     if (!CLOUD || !this.sessionUser || this.flushing || syncHub.getSnapshot().pending > 0 || this._db !== this.baseline || (typeof document !== 'undefined' && document.hidden && !full)) return false;

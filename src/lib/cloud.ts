@@ -228,6 +228,19 @@ export function smallStuffDue(remote: Record<string, string | null> | null, o: {
 let fullBlockedUntil = 0;   // after a failed periodic full reload: keep syncing only what changed, and try the full reload again later
 /** Is a full reload due? First load and an explicit refresh always are; the periodic one is skipped for a few minutes after it failed. */
 export const needsFullReload = (full: boolean, loadedAt: number, blockedUntil: number, now = Date.now()) => full || !loadedAt || (now - loadedAt > FULL_EVERY && now >= blockedUntil);
+/** The tables where a missing row matters most right now. */
+const COUNT_CHECKED = ['jobs', 'workflows', 'variations', 'quotations', 'attendance', 'job_orders', 'invoices'] as const;
+/** The cheap "did I miss anything?" check: asks the database only HOW MANY rows each important table has and compares with what this screen holds. (The change check looks at the newest change time, so a row that was saved late with an older time would never be noticed; counting catches it.) Returns the tables that have more rows on the server than here. Nothing is changed. */
+export async function tablesBehind(cur: DB): Promise<string[]> {
+  const res = await Promise.all(COUNT_CHECKED.map(async (t) => {
+    try {
+      const { count, error } = await supabase().from(t).select('id', { count: 'exact', head: true });
+      const have = ((cur as unknown as Record<string, unknown[] | undefined>)[t] ?? []).length;
+      return !error && typeof count === 'number' && count > have ? t : null;
+    } catch { return null; }
+  }));
+  return res.filter((t): t is (typeof COUNT_CHECKED)[number] => t !== null);
+}
 export async function fetchLatest(cur: DB, full = false, keepHeavy = false): Promise<DB> {
   if (needsFullReload(full, fullAt, fullBlockedUntil)) {
     // A slow database used to make this full reload fail, and because it was retried on EVERY check, nothing was ever synced again (another person's change never arrived) until the app was reopened.
