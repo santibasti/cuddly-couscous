@@ -317,6 +317,134 @@ const vatPortion = (amount, mode, rate) => mode === "none" ? 0 : round2(amount *
 const jobRequests = (d, jobId) => d.discount_requests.filter((r) => r.job_id === jobId && !r.deleted_at).sort((a, b) => a.submitted_at.localeCompare(b.submitted_at));
 const appliedDiscount = (d, jobId) => [...jobRequests(d, jobId)].reverse().find((r) => r.status === "Applied");
 // src/lib/joborder-core.ts
+const NAVY_ = "#0B2545";
+const TEAL_ = "#0e9aa7";
+const GLASS_ = "#cfe8f3";
+const arrowV = (x, y1, y2) => [
+	{
+		t: "line",
+		x1: x,
+		y1,
+		x2: x,
+		y2,
+		stroke: TEAL_,
+		sw: 1.2
+	},
+	{
+		t: "line",
+		x1: x - 2.2,
+		y1: y1 + 3,
+		x2: x,
+		y2: y1,
+		stroke: TEAL_,
+		sw: 1.2
+	},
+	{
+		t: "line",
+		x1: x + 2.2,
+		y1: y1 + 3,
+		x2: x,
+		y2: y1,
+		stroke: TEAL_,
+		sw: 1.2
+	},
+	{
+		t: "line",
+		x1: x - 2.2,
+		y1: y2 - 3,
+		x2: x,
+		y2,
+		stroke: TEAL_,
+		sw: 1.2
+	},
+	{
+		t: "line",
+		x1: x + 2.2,
+		y1: y2 - 3,
+		x2: x,
+		y2,
+		stroke: TEAL_,
+		sw: 1.2
+	}
+];
+const arrowH = (y, x1, x2) => [
+	{
+		t: "line",
+		x1,
+		y1: y,
+		x2,
+		y2: y,
+		stroke: TEAL_,
+		sw: 1.2
+	},
+	{
+		t: "line",
+		x1: x1 + 3,
+		y1: y - 2.2,
+		x2: x1,
+		y2: y,
+		stroke: TEAL_,
+		sw: 1.2
+	},
+	{
+		t: "line",
+		x1: x1 + 3,
+		y1: y + 2.2,
+		x2: x1,
+		y2: y,
+		stroke: TEAL_,
+		sw: 1.2
+	},
+	{
+		t: "line",
+		x1: x2 - 3,
+		y1: y - 2.2,
+		x2,
+		y2: y,
+		stroke: TEAL_,
+		sw: 1.2
+	},
+	{
+		t: "line",
+		x1: x2 - 3,
+		y1: y + 2.2,
+		x2,
+		y2: y,
+		stroke: TEAL_,
+		sw: 1.2
+	}
+];
+const pane = (x, y, w, h) => [{
+	t: "rect",
+	x,
+	y,
+	w,
+	h,
+	fill: GLASS_,
+	stroke: NAVY_,
+	sw: 2
+}, {
+	t: "line",
+	x1: x + w * .25,
+	y1: y + h * .8,
+	x2: x + w * .7,
+	y2: y + h * .2,
+	stroke: "#ffffff",
+	sw: 1.6
+}];
+[
+	...pane(49, 4, 22, 44),
+	...arrowV(40, 4, 48),
+	...arrowH(54, 49, 71)
+], [
+	...pane(44, 2, 32, 50),
+	...arrowV(35, 2, 52),
+	...arrowH(57, 44, 76)
+], [
+	...pane(12, 6, 22, 18),
+	...pane(49, 6, 22, 18),
+	...pane(86, 6, 22, 18)
+];
 const hhmm = (s) => s.slice(11, 16);
 const addMin = (hm, m) => {
 	const t = +hm.slice(0, 2) * 60 + +hm.slice(3, 5) + m;
