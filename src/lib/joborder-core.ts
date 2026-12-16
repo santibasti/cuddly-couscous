@@ -33,7 +33,9 @@ export const GLASS_DIAGRAMS: Record<'standard' | 'oversized' | 'small', GShape[]
 export const GLASS_SIDE_LEAD = 'One panel each side.';
 export const GLASS_SIDE_NOTE = 'The exterior side and the interior side of the glass each count as 1 panel.';
 export const GLASS_COUNT_NOTE = 'The final panel count is subject to actual measurement and site verification.';
-export const showsGlassCount = (c: { service_types: string[]; crew_copy?: boolean }) => !c.crew_copy && c.service_types.some((n) => /glass|window/i.test(n));
+const isGlassCode = (code: string) => code === 'GLASS_EXT' || code === 'GLASS_INT';
+/** Shown on the client's Job Order for residential-style glass / window jobs. Never on the crew copy, and never for a commercial client or a commercial project (the content is flagged when the order is built). */
+export const showsGlassCount = (c: { crew_copy?: boolean; glass_count?: boolean }) => !c.crew_copy && c.glass_count === true;
 export const CHANGE_NOTE = 'Additional work, changes in scope or extra charges need your approval before the work starts.';
 export const PREPARE = ['Site access: let building security / administration know the crew is coming and arrange passes or permits if needed.', 'Water and electricity: please make sure both are available at the work area if the service needs them.', 'Clear work areas: move vehicles, furniture and valuables away from the areas to be cleaned.', 'Contact person: someone who can open the site and approve the work should be reachable on the day.'];
 
@@ -53,6 +55,8 @@ export function buildContent(db: DB, job: Job): JobOrderContent {
   const crew = names(job.crew_ids).filter((n) => n !== leader);
   const start = hhmm(job.start_at);
   const hours = Math.max(0.5, Math.round(((Date.parse(job.end_at + ':00Z') - Date.parse(job.start_at + ':00Z')) / 3600000) * 2) / 2);
+  // commercial clients and commercial projects are custom-priced: they do not get the "How we count glass panels" section
+  const commercial = c?.type === 'Commercial' || !!job.pay_commercial;
   const sum = approvedQ ? finalQuoteSummary(db, job) : undefined;
   const dr = appliedDiscount(db, job.id);
   const qt = approvedQ ? docTotals(approvedQ.items, approvedQ.discount, approvedQ.vat_mode, approvedQ.vat_rate) : undefined;
@@ -72,6 +76,7 @@ export function buildContent(db: DB, job: Job): JobOrderContent {
     client: { name: c?.name ?? '', contact_person: site?.contact_person || c?.contact_person || '', email: c?.email || undefined },
     client_address: (c?.address || c?.billing_address || '').trim() || undefined,
     ...(c?.vip ? { vip: c.vip_note?.trim() || 'VIP client' } : {}),
+    ...(!commercial && (job.service_codes.some(isGlassCode) || (approvedQ?.items.some((i) => isGlassCode(i.service_code)) ?? false) || vars.some((v) => v.items.some((i) => isGlassCode(i.service_code)))) ? { glass_count: true } : {}),
     ...(vehicleOf(db, job) ? { vehicle: vehicleOf(db, job) } : {}),
     disclaimer: (approvedQ?.disclaimer?.trim() || defaultDisclaimer(s)) || undefined,
     location: { name: site?.name ?? '', address: site?.address ?? '', contact_person: site?.contact_person || c?.contact_person || '', contact_mobile: site?.contact_mobile || c?.mobile || '' },

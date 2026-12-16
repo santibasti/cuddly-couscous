@@ -881,6 +881,8 @@ export interface JobOrderContent {
   client_address?: string;
   /** set when the client is a VIP (the text is the client's VIP note, or "VIP client"); kept out of the revision key so flagging a client never creates a revised order */
   vip?: string;
+  /** glass / window cleaning is part of this job and it is not a commercial client or commercial project: the order shows "How we count glass panels". Kept out of the revision key. Orders built before this existed do not carry it. */
+  glass_count?: boolean;
   /** the vehicle assigned to the booking, for the building's gate pass; kept out of the revision key so reassigning a vehicle updates the order in place */
   vehicle?: { name: string; code?: string };
   /** service disclaimer from the approved quotation (company default when it has none) */

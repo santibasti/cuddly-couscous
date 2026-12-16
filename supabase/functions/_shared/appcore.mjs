@@ -465,6 +465,7 @@ const pane = (x, y, w, h) => [{
 	...pane(49, 6, 22, 18),
 	...pane(86, 6, 22, 18)
 ];
+const isGlassCode = (code) => code === "GLASS_EXT" || code === "GLASS_INT";
 const hhmm = (s) => s.slice(11, 16);
 const addMin = (hm, m) => {
 	const t = +hm.slice(0, 2) * 60 + +hm.slice(3, 5) + m;
@@ -490,6 +491,7 @@ function buildContent(db, job) {
 	const crew = names(job.crew_ids).filter((n) => n !== leader);
 	const start = hhmm(job.start_at);
 	const hours = Math.max(.5, Math.round((Date.parse(job.end_at + ":00Z") - Date.parse(job.start_at + ":00Z")) / 36e5 * 2) / 2);
+	const commercial = c?.type === "Commercial" || !!job.pay_commercial;
 	const sum = approvedQ ? finalQuoteSummary(db, job) : void 0;
 	const dr = appliedDiscount(db, job.id);
 	const qt = approvedQ ? docTotals(approvedQ.items, approvedQ.discount, approvedQ.vat_mode, approvedQ.vat_rate) : void 0;
@@ -534,6 +536,7 @@ function buildContent(db, job) {
 		},
 		client_address: (c?.address || c?.billing_address || "").trim() || void 0,
 		...c?.vip ? { vip: c.vip_note?.trim() || "VIP client" } : {},
+		...!commercial && (job.service_codes.some(isGlassCode) || (approvedQ?.items.some((i) => isGlassCode(i.service_code)) ?? false) || vars.some((v) => v.items.some((i) => isGlassCode(i.service_code)))) ? { glass_count: true } : {},
 		...vehicleOf(db, job) ? { vehicle: vehicleOf(db, job) } : {},
 		disclaimer: approvedQ?.disclaimer?.trim() || defaultDisclaimer(s) || void 0,
 		location: {
