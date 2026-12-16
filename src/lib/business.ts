@@ -662,11 +662,17 @@ export const variationTotals = (v: Pick<Variation, 'items' | 'discount' | 'vat_m
   const t = docTotals(v.items, v.discount, v.vat_mode, v.vat_rate);
   return v.kind === 'reduction' ? { gross: -t.gross, lineDiscount: -t.lineDiscount, discount: -t.discount, net: -t.net, vat: -t.vat, total: -t.total } : t;
 };
+/** The Owner's VAT choice for the final bill: 'without' takes VAT off (the client pays the net amount); 'with' adds VAT to documents that carry none; unset = as quoted. */
+export function applyFinalVat(t: Totals, mode: 'exclusive' | 'inclusive' | 'none', rate: number, choice?: 'with' | 'without' | null): Totals {
+  if (choice === 'without') return { ...t, vat: 0, total: t.net };
+  if (choice === 'with' && mode === 'none') { const vat = round2(t.net * rate / 100); return { ...t, vat, total: round2(t.net + vat) }; }
+  return t;
+}
 /** Original quotation + approved variations − management-approved discount = final contract value (the original quotation is never modified). */
 export function finalContract(d: Pick<DB, 'quotations' | 'variations'> & Partial<Pick<DB, 'discount_requests'>>, job: Job) {
   const q = d.quotations.find((x) => x.id === job.quotation_id);
-  const orig = q ? docTotals(q.items, q.discount, q.vat_mode, q.vat_rate) : undefined;
-  const approved = d.variations.filter((v) => v.job_id === job.id && v.status === 'Approved' && !v.deleted_at).map(variationTotals);
+  const orig = q ? applyFinalVat(docTotals(q.items, q.discount, q.vat_mode, q.vat_rate), q.vat_mode, q.vat_rate, job.final_vat) : undefined;
+  const approved = d.variations.filter((v) => v.job_id === job.id && v.status === 'Approved' && !v.deleted_at).map((v) => applyFinalVat(variationTotals(v), v.vat_mode, v.vat_rate, job.final_vat));
   const varTotal = sum(approved, (t) => t.total), varNet = sum(approved, (t) => t.net);
   const originalNet = orig?.net ?? round2(job.contract_amount - varNet), originalTotal = orig?.total ?? originalNet;
   const dr = d.discount_requests ? appliedDiscount({ discount_requests: d.discount_requests }, job.id) : undefined;
@@ -674,7 +680,7 @@ export function finalContract(d: Pick<DB, 'quotations' | 'variations'> & Partial
   return {
     originalTotal: round2(originalTotal), originalNet: round2(originalNet), variationsTotal: round2(varTotal), variationsNet: round2(varNet),
     finalTotal: round2(originalTotal + varTotal), finalNet: round2(originalNet + varNet),
-    discount, discountNet, payableTotal: round2(originalTotal + varTotal - discount), payableNet: round2(originalNet + varNet - discountNet),
+    discount, discountNet, vatChoice: job.final_vat ?? undefined, payableTotal: round2(originalTotal + varTotal - (job.final_vat === 'without' ? discountNet : discount)), payableNet: round2(originalNet + varNet - discountNet),
   };
 }
 export const round2Safe = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;

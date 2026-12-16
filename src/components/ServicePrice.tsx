@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/store';
 import { VariationModal } from '@/components/workflow/VariationStep';
 import { AddToBillModal } from '@/components/AddToBillModal';
 import { RemoveFromBillModal } from '@/components/RemoveFromBillModal';
+import { FinalVatModal } from '@/components/FinalVatModal';
 import { quoteShowsAmounts, RATES_NOTE } from '@/lib/quote-text';
 import { docTotals, finalContract, variationTotals } from '@/lib/business';
 import { Badge, Card } from '@/components/ui';
@@ -43,7 +44,7 @@ const Lines = ({ items, rates, hidden }: { items: QuoteItem[]; rates?: boolean; 
 /** `step` = the workflow step on screen (0-6, -1 before the workflow starts). The full card shows before Scope Approval; Scope Approval already
  *  carries the quotation, so it is left out there; after it the card folds into one line. */
 export function ServicePriceCard({ job, step = -1 }: { job: Job; step?: number }) {
-  const ok = useCanSeePrice(); const { can } = useAuth(); const [add, setAdd] = useState(false); const [bill, setBill] = useState(false); const [unbill, setUnbill] = useState(false);
+  const ok = useCanSeePrice(); const { can, db: appDb } = useAuth(); const [add, setAdd] = useState(false); const [bill, setBill] = useState(false); const [unbill, setUnbill] = useState(false); const [vatOpen, setVatOpen] = useState(false);
   const signedJob = useAuth().db.workflows.some((w) => w.job_id === job.id && !w.deleted_at && !!w.conf_at && w.conf_mode !== 'declined');
   const canAdd = can('jobs.edit') && can('dispatch.run') && ['Confirmed', 'Dispatch Checklist Pending', 'Dispatched', 'On Site', 'In Progress'].includes(job.status);
   const { q, approved, waiting, fc, qt, waitingTotal, rates, hidden } = usePriceView(job);
@@ -67,6 +68,8 @@ export function ServicePriceCard({ job, step = -1 }: { job: Job; step?: number }
       {waiting.map((v) => <div key={v.id} className="alert warn" style={{ marginTop: 12 }}><div className="row between"><b>Additional work {v.number}</b><Badge tone="amber">Waiting for the client's OK</Badge></div>{v.reason && <div className="small">{v.reason}</div>}<Lines items={v.items} rates={rates} />{!rates && <div className="row between small" style={{ marginTop: 4 }}><span>Total incl. VAT</span><b>{money(variationTotals(v).total)}</b></div>}<div className="small muted">The Team Leader gets the client's signature on site, in the Scope Approval step.</div></div>)}
       {canAdd && <div style={{ marginTop: 10 }}><button className="btn sm navy" onClick={() => setAdd(true)}>+ Add extra work to this booking</button><span className="small muted"> — shows here for the Team Leader; the client approves it on site</span></div>}
       {can('jobs.edit') && !['Cancelled', 'Declined'].includes(job.status) && <div style={{ marginTop: 10 }}><button className="btn sm primary" onClick={() => setBill(true)}>➕ Add to total bill</button> {(!signedJob || can('discount.approve')) && <button className="btn sm" onClick={() => setUnbill(true)}>{signedJob ? '➖ Reduce signed panels / items (Owner)' : '➖ Remove from booking'}</button>}<span className="small muted"> — e.g. 92 additional panels the client already agreed to</span></div>}
+      {can('discount.approve') && !['Cancelled', 'Declined'].includes(job.status) && !appDb.invoices.some((i) => i.job_id === job.id && i.status !== 'Reversed' && !i.deleted_at) && <div style={{ marginTop: 8 }}><button className="btn sm" onClick={() => setVatOpen(true)}>🧾 VAT on the final bill (Owner){job.final_vat === 'without' ? ' — removed' : job.final_vat === 'with' ? ' — added' : ''}</button></div>}
+      {vatOpen && <FinalVatModal job={job} onClose={() => setVatOpen(false)} />}
       {add && <VariationModal job={job} onClose={() => setAdd(false)} />}
       {bill && <AddToBillModal job={job} onClose={() => setBill(false)} />}
       {unbill && <RemoveFromBillModal job={job} onClose={() => setUnbill(false)} />}
@@ -74,6 +77,7 @@ export function ServicePriceCard({ job, step = -1 }: { job: Job; step?: number }
         <div className="row between"><span>Agreed contract value</span><b>{money(fc.payableTotal)}</b></div>
         {waiting.length > 0 && <div className="row between"><span>If the client also approves the additional work</span><b>{money(fc.payableTotal + waitingTotal)}</b></div>}
         {fc.discount > 0 && <div className="small">Includes an approved management discount of {money(fc.discount)}.</div>}
+        {job.final_vat === 'without' && <div className="small">VAT removed from the final bill (Owner's choice).</div>}{job.final_vat === 'with' && <div className="small">VAT added to the final bill (Owner's choice).</div>}
       </div>}
     </Card>
   );

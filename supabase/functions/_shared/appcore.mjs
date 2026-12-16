@@ -253,11 +253,28 @@ const variationTotals = (v) => {
 		total: -t.total
 	} : t;
 };
+/** The Owner's VAT choice for the final bill: 'without' takes VAT off (the client pays the net amount); 'with' adds VAT to documents that carry none; unset = as quoted. */
+function applyFinalVat(t, mode, rate, choice) {
+	if (choice === "without") return {
+		...t,
+		vat: 0,
+		total: t.net
+	};
+	if (choice === "with" && mode === "none") {
+		const vat = round2(t.net * rate / 100);
+		return {
+			...t,
+			vat,
+			total: round2(t.net + vat)
+		};
+	}
+	return t;
+}
 /** Original quotation + approved variations − management-approved discount = final contract value (the original quotation is never modified). */
 function finalContract(d, job) {
 	const q = d.quotations.find((x) => x.id === job.quotation_id);
-	const orig = q ? docTotals(q.items, q.discount, q.vat_mode, q.vat_rate) : void 0;
-	const approved = d.variations.filter((v) => v.job_id === job.id && v.status === "Approved" && !v.deleted_at).map(variationTotals);
+	const orig = q ? applyFinalVat(docTotals(q.items, q.discount, q.vat_mode, q.vat_rate), q.vat_mode, q.vat_rate, job.final_vat) : void 0;
+	const approved = d.variations.filter((v) => v.job_id === job.id && v.status === "Approved" && !v.deleted_at).map((v) => applyFinalVat(variationTotals(v), v.vat_mode, v.vat_rate, job.final_vat));
 	const varTotal = sum(approved, (t) => t.total), varNet = sum(approved, (t) => t.net);
 	const originalNet = orig?.net ?? round2(job.contract_amount - varNet), originalTotal = orig?.total ?? originalNet;
 	const dr = d.discount_requests ? appliedDiscount({ discount_requests: d.discount_requests }, job.id) : void 0;
@@ -271,7 +288,8 @@ function finalContract(d, job) {
 		finalNet: round2(originalNet + varNet),
 		discount,
 		discountNet,
-		payableTotal: round2(originalTotal + varTotal - discount),
+		vatChoice: job.final_vat ?? void 0,
+		payableTotal: round2(originalTotal + varTotal - (job.final_vat === "without" ? discountNet : discount)),
 		payableNet: round2(originalNet + varNet - discountNet)
 	};
 }

@@ -193,6 +193,8 @@ export interface Job extends Base {
   number: string;
   /** prices on the client's Job Order: unset = automatic (hidden after an ocular visit, rates only otherwise); 'show' = the approved quotation's amounts; 'hide' = no prices */
   jo_prices?: 'show' | 'hide';
+  /** Owner's choice for the FINAL bill's VAT: 'with' = add VAT where the documents carry none; 'without' = take VAT off; unset = as quoted */
+  final_vat?: 'with' | 'without' | null;
   /** Owner's choice for this job's crew pay: add the Outside Metro Manila bonus / the Commercial Project bonus to every crew member */
   pay_outside_mm?: boolean; pay_commercial?: boolean;
   /** more crew-pay options the Owner can switch on for a job: a second site, a night shift, and a manlift (paid only to crew who may use the manlift) */

@@ -1,7 +1,7 @@
 // Domain operations. Every function validates permissions and business rules, then writes through the audited store.
 import { store, RuleError } from './store';
 import { CLOUD, supabase } from './cloud';
-import type { DB, ExpenseCategory,
+import type { DB, ExpenseCategory, QuoteItem,
   Attendance, Checkout, ChequeStatus, Condition, Expense, Invoice, Job, JobStatus, MaintenanceTicket, Notification, PayMethod, PayrollAdjustment,
   Payment, Quotation, QuoteStatus, StockTx,
 } from './types';
@@ -509,14 +509,17 @@ export function invoiceFromJob(jobId: string): Invoice {
   const notes = [approvedVars.length ? `Includes approved additional work: ${approvedVars.join(', ')}.` : '', wfr?.conf_deposit ? `Deposit / prior payment recorded at the site conforme: ${money(wfr.conf_deposit)}${wfr.conf_deposit_note ? ` (${wfr.conf_deposit_note})` : ''} — record the payment against this invoice.` : ''].filter(Boolean).join(' ');
   const pc = db().payment_confirmations.find((x) => x.job_id === jobId && !x.deleted_at);
   const dr = appliedDiscount(db(), jobId);
-  const mode = q?.vat_mode ?? (client.vat_status === 'VAT-registered' ? 'exclusive' : 'none'), vrate = db().settings.vat_rate;
+  const quotedMode = q?.vat_mode ?? (client.vat_status === 'VAT-registered' ? 'exclusive' : 'none'), vrate = db().settings.vat_rate;
+  // the Owner's VAT choice for the final bill: 'without' bills the net amounts with no VAT (VAT-inclusive prices are brought back to net); 'with' adds VAT where the quotation carried none
+  const fv = j.final_vat; const mode = fv === 'without' ? 'none' : fv === 'with' && quotedMode === 'none' ? 'exclusive' : quotedMode;
+  const vf = fv === 'without' && quotedMode === 'inclusive' ? 1 / (1 + vrate / 100) : 1; const scale = (i: QuoteItem): QuoteItem => vf === 1 ? i : { ...i, rate: round2(i.rate * vf), discount: round2((i.discount || 0) * vf) };
   // The management-approved discount is VAT-inclusive; in an exclusive invoice it is taken off the ex-VAT subtotal so the invoice total drops by exactly that amount.
-  const grantedNet = dr ? (mode === 'exclusive' ? round2((dr.approved_amount ?? 0) / (1 + vrate / 100)) : dr.approved_amount ?? 0) : 0;
+  const grantedNet = dr ? ((fv === 'without' ? quotedMode !== 'none' : mode === 'exclusive') ? round2((dr.approved_amount ?? 0) / (1 + vrate / 100)) : dr.approved_amount ?? 0) : 0;
   const drNote = dr ? `Discount ${dr.number} approved by TopMop management (${money(dr.approved_amount ?? 0)}) and reflected in the final agreed amount.` : '';
   return store.allowDiscount(() => saveInvoice({
     notes: [notes, drNote, pc ? `Client payment arrangement confirmed on site: ${paymentPlanLabel(pc)}.${pc.note ? ` Note: ${pc.note}` : ''}` : ''].filter(Boolean).join(' ') || undefined, client_id: j.client_id, site_id: j.site_id, job_id: j.id, quotation_id: q?.id, issue_date: today(), due_date: pc?.due_date && pc.due_date >= today() ? pc.due_date : addDays(today(), paymentDays(q?.payment_option) ?? db().settings.payment_terms_days),
-    items: [...(q?.items.filter((i) => !i.measure) ?? [{ service_code: j.service_codes[0], description: j.scope, qty: 1, unit: 'lot', rate: fc.originalNet, discount: 0 }]), ...varItems],
-    vat_mode: mode, vat_rate: vrate, discount: round2((q?.discount ?? 0) + grantedNet), discount_request_id: dr?.id, discount_granted: dr?.approved_amount,
+    items: [...(q?.items.filter((i) => !i.measure) ?? [{ service_code: j.service_codes[0], description: j.scope, qty: 1, unit: 'lot', rate: fc.originalNet, discount: 0 }]), ...varItems].map(scale),
+    vat_mode: mode, vat_rate: vrate, discount: round2((q?.discount ?? 0) * vf + grantedNet), discount_request_id: dr?.id, discount_granted: dr?.approved_amount,
     withholding_rate: client.withholding_rate, status: 'Draft', branch_id: j.branch_id,
   }) as Invoice);
 }

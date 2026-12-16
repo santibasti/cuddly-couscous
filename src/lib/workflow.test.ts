@@ -1539,6 +1539,52 @@ describe('reducing what the client already signed', () => {
   });
 });
 
+describe('Owner adds or removes VAT on the final bill', () => {
+  const quoteFor = (job: { id: string }, mode: 'exclusive' | 'inclusive' | 'none') => {
+    const base = db().quotations.find((x) => x.status === 'Approved' && !x.deleted_at && !x.items.some((i) => i.measure))!;
+    const { id: _drop, share_token: _t, ...rest } = base as typeof base & { share_token?: string }; void _drop; void _t;
+    const q = store.insert('quotations', { ...rest, number: `Q-VAT-${mode}`, vat_mode: mode, vat_rate: 12, discount: 0, items: [{ service_code: 'WALL', description: 'Wall cleaning', qty: 10, unit: 'sqm', rate: 1000, discount: 0 }], status: 'Approved' } as never);
+    store.update('jobs', job.id, { quotation_id: q.id, status: 'Completed' } as never);
+  };
+  it('only the Owner can change it, a reason is needed, and the quotation is never edited', async () => {
+    await as('owner@topmop.ph');
+    const { job } = scenario('FVAT1', db().employees[3].id); quoteFor(job, 'exclusive');
+    const q0 = JSON.stringify(db().quotations.find((x) => x.id === db().jobs.find((j) => j.id === job.id)!.quotation_id));
+    await as('ops@topmop.ph');
+    expect(() => W.setFinalVat(job.id, 'without', 'Client is non-VAT')).toThrow(/only the Owner/i);
+    await as('owner@topmop.ph');
+    expect(() => W.setFinalVat(job.id, 'without', ' ')).toThrow(/reason/i);
+    const r = W.setFinalVat(job.id, 'without', 'Client is non-VAT');
+    expect(r.before).toBe(11200); expect(r.after).toBe(10000);
+    expect(JSON.stringify(db().quotations.find((x) => x.id === db().jobs.find((j) => j.id === job.id)!.quotation_id))).toBe(q0);
+    expect(() => W.setFinalVat(job.id, 'without', 'again')).toThrow(/already/);
+  });
+  it('removing VAT bills the net; adding VAT puts 12% on a no-VAT bill; as-quoted goes back', async () => {
+    await as('owner@topmop.ph');
+    const a = scenario('FVAT2', db().employees[3].id); quoteFor(a.job, 'exclusive');
+    const fcOf = (id: string) => B.finalContract(db(), db().jobs.find((j) => j.id === id)!);
+    expect(fcOf(a.job.id).payableTotal).toBe(11200);
+    W.setFinalVat(a.job.id, 'without', 'Non-VAT client'); expect(fcOf(a.job.id).payableTotal).toBe(10000);
+    W.setFinalVat(a.job.id, null, 'Back to quoted'); expect(fcOf(a.job.id).payableTotal).toBe(11200);
+    const b = scenario('FVAT3', db().employees[3].id); quoteFor(b.job, 'none');
+    expect(fcOf(b.job.id).payableTotal).toBe(10000);
+    W.setFinalVat(b.job.id, 'with', 'Client needs a VAT receipt'); expect(fcOf(b.job.id).payableTotal).toBe(11200);
+    const c = scenario('FVAT4', db().employees[3].id); quoteFor(c.job, 'inclusive');
+    expect(fcOf(c.job.id).payableTotal).toBe(10000); W.setFinalVat(c.job.id, 'without', 'Non-VAT client'); expect(fcOf(c.job.id).payableTotal).toBeCloseTo(8928.57, 2);
+  });
+  it('the invoice follows the choice and equals the final bill; a job that is already invoiced is locked', async () => {
+    await as('owner@topmop.ph');
+    for (const [mode, choice] of [['exclusive', 'without'], ['inclusive', 'without'], ['none', 'with']] as const) {
+      const { job } = scenario(`FVI-${mode}`, db().employees[3].id); quoteFor(job, mode);
+      W.setFinalVat(job.id, choice, 'Owner choice');
+      const fc = B.finalContract(db(), db().jobs.find((j) => j.id === job.id)!);
+      const inv = A.invoiceFromJob(job.id);
+      expect(B.invoiceTotals(inv).total).toBeCloseTo(fc.payableTotal, 1);
+      expect(() => W.setFinalVat(job.id, null, 'too late')).toThrow(/already invoiced/);
+    }
+  });
+});
+
 describe('attendance approves itself at the site check-in', () => {
   it('approves a late, pending clock-in of a crew member marked present, linking it to the job', async () => {
     await as('owner@topmop.ph');

@@ -487,6 +487,19 @@ export function reduceBill(jobId: string, f: BillAddInput): Variation {
   store.update('jobs', job.id, { contract_amount: q ? fc.finalNet : Math.round((job.contract_amount + gross.net) * 100) / 100 }, 'update', `${job.number}: contract value reduced to ${q ? fc.finalNet : job.contract_amount + gross.net}`);
   return v;
 }
+/** Owner / Admin: add VAT to, or take VAT off, the FINAL bill of a job (quotation + additional work). The quotation and anything the client signed are not edited; the choice is recorded with its reason and is used by the final billing and the invoice. */
+export function setFinalVat(jobId: string, choice: 'with' | 'without' | null, reason: string) {
+  if (!store.can('discount.approve')) fail('Only the Owner can add or remove VAT on the final bill.');
+  const job = db().jobs.find((j) => j.id === jobId && !j.deleted_at) ?? fail('Job not found.');
+  if (['Cancelled', 'Declined'].includes(job.status)) fail('This job is cancelled — there is no final bill.');
+  if (jobHasInvoice(jobId)) fail('This job is already invoiced. Reverse the invoice first, change the VAT, then invoice again.');
+  if ((job.final_vat ?? null) === choice) fail('That is already the VAT setting of this final bill.');
+  if (!reason.trim()) fail('Add a short reason for the VAT change.');
+  const label = choice === 'without' ? 'VAT removed from' : choice === 'with' ? 'VAT added to' : 'VAT set back to as-quoted on';
+  const before = finalContract(db(), job).payableTotal;
+  store.update('jobs', job.id, { final_vat: choice } as never, 'update', `${job.number}: ${label} the final bill — ${reason.trim()}`);
+  return { before, after: finalContract(db(), db().jobs.find((j) => j.id === job.id)!).payableTotal };
+}
 export function rejectVariation(id: string, note: string) {
   const v = db().variations.find((x) => x.id === id) ?? fail('Variation not found.');
   needRun(db().jobs.find((j) => j.id === v.job_id)!);
