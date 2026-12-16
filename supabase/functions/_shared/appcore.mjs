@@ -298,16 +298,17 @@ function finalContract(d, job) {
 const hideAgreedAmounts = (q, job) => !!q && quoteShowsAmounts(q) && job.jo_prices !== "show";
 function finalQuoteSummary(d, job, o = {}) {
 	const q = d.quotations.find((x) => x.id === job.quotation_id);
-	const orig = q ? docTotals(q.items, q.discount, q.vat_mode, q.vat_rate) : void 0;
+	const fv = job.final_vat;
+	const orig = q ? applyFinalVat(docTotals(q.items, q.discount, q.vat_mode, q.vat_rate), q.vat_mode, q.vat_rate, fv) : void 0;
 	const fc = finalContract(d, job);
-	const approved = d.variations.filter((v) => v.job_id === job.id && v.status === "Approved" && !v.deleted_at).map(variationTotals);
-	const pend = o.pending?.items.length ? docTotals(o.pending.items, 0, o.pending.vat_mode, o.pending.vat_rate) : void 0;
+	const approved = d.variations.filter((v) => v.job_id === job.id && v.status === "Approved" && !v.deleted_at).map((v) => applyFinalVat(variationTotals(v), v.vat_mode, v.vat_rate, fv));
+	const pend = o.pending?.items.length ? applyFinalVat(docTotals(o.pending.items, 0, o.pending.vat_mode, o.pending.vat_rate), o.pending.vat_mode, o.pending.vat_rate, fv) : void 0;
 	const parts = pend ? [...approved, pend] : approved;
 	const additionalTotal = round2(sum(parts, (t) => t.total)), additionalNet = round2(sum(parts, (t) => t.net)), additionalDiscount = round2(sum(parts, (t) => t.discount)), additionalVat = round2(sum(parts, (t) => t.vat));
 	const originalTotal = orig?.total ?? fc.originalTotal;
 	const subtotal = round2(originalTotal + additionalTotal);
 	const request = d.discount_requests ? appliedDiscount({ discount_requests: d.discount_requests }, job.id) : void 0;
-	const granted = request?.approved_amount ?? 0;
+	const granted = fv === "without" ? request?.net_amount ?? 0 : request?.approved_amount ?? 0;
 	const finalTotal = round2(subtotal - granted);
 	const deposit = round2(Math.max(0, o.deposit ?? 0));
 	return {
@@ -320,7 +321,8 @@ function finalQuoteSummary(d, job, o = {}) {
 		additionalDiscount,
 		additionalVat,
 		discount: round2((orig?.discount ?? 0) + additionalDiscount),
-		vat: round2((orig?.vat ?? 0) + additionalVat - (granted ? vatPortion(granted, q?.vat_mode ?? "none", q?.vat_rate ?? 0) : 0)),
+		vat: fv === "without" ? 0 : round2((orig?.vat ?? 0) + additionalVat - (granted ? vatPortion(granted, q?.vat_mode ?? "none", q?.vat_rate ?? 0) : 0)),
+		vatChoice: fv ?? void 0,
 		hideOriginal: hideAgreedAmounts(q, job),
 		subtotal,
 		granted,

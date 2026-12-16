@@ -1572,6 +1572,16 @@ describe('Owner adds or removes VAT on the final bill', () => {
     const c = scenario('FVAT4', db().employees[3].id); quoteFor(c.job, 'inclusive');
     expect(fcOf(c.job.id).payableTotal).toBe(10000); W.setFinalVat(c.job.id, 'without', 'Non-VAT client'); expect(fcOf(c.job.id).payableTotal).toBeCloseTo(8928.57, 2);
   });
+  it('the client Final Quote summary follows the choice too (no VAT line when removed) and matches the final bill', async () => {
+    await as('owner@topmop.ph');
+    const { job } = scenario('FVSUM', db().employees[3].id); quoteFor(job, 'exclusive');
+    const jobNow = () => db().jobs.find((j) => j.id === job.id)!;
+    expect(B.finalQuoteSummary(db(), jobNow())).toMatchObject({ finalTotal: 11200, vat: 1200 });
+    W.setFinalVat(job.id, 'without', 'Non-VAT client');
+    const sm = B.finalQuoteSummary(db(), jobNow());
+    expect(sm).toMatchObject({ finalTotal: 10000, vat: 0, vatChoice: 'without', originalTotal: 10000 });
+    expect(sm.finalTotal).toBe(B.finalContract(db(), jobNow()).payableTotal);
+  });
   it('the invoice follows the choice and equals the final bill; a job that is already invoiced is locked', async () => {
     await as('owner@topmop.ph');
     for (const [mode, choice] of [['exclusive', 'without'], ['inclusive', 'without'], ['none', 'with']] as const) {

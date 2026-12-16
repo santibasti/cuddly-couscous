@@ -26,7 +26,7 @@ export function VariationStep({ wf, job, run }: { wf: JobWorkflow; job: Job; run
         <tr><td>Original quotation <span className="muted small">(unchanged)</span></td><td className="num">{money(fc.originalTotal)}</td></tr>
         <tr><td>Approved variations</td><td className="num">{money(fc.variationsTotal)}</td></tr>
         {fc.discount > 0 && <tr><td>Discount granted <span className="muted small">(approved by TopMop management)</span></td><td className="num">− {money(fc.discount)}</td></tr>}
-        <tr><th>Final contract value <span className="muted small">(incl. VAT)</span></th><th className="num">{money(fc.payableTotal)}</th></tr>
+        <tr><th>Final contract value <span className="muted small">{job.final_vat === 'without' ? '(VAT removed)' : job.final_vat === 'with' ? '(VAT added)' : '(incl. VAT)'}</span></th><th className="num">{money(fc.payableTotal)}</th></tr>
       </tbody></table></div>
       {vars.map((v) => {
         const t = variationTotals(v);

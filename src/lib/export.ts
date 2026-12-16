@@ -658,6 +658,7 @@ export async function conformePdf(db: DB, j: Job, opts: { includeImages?: boolea
   autoTable(doc, { startY: y, body: sumRows.map((r) => [r[0], r[1]]), theme: 'plain', styles: { fontSize: 10, cellPadding: 1.8 }, columnStyles: { 1: { halign: 'right' } }, margin: { left: 80, right: 12 },
     didParseCell: (d: { row: { index: number }; cell: { styles: { fontStyle: string } } }) => { if (sumRows[d.row.index]?.[2]) d.cell.styles.fontStyle = 'bold'; } });
   y = ymax(doc) + 6;
+  if (sm.vatChoice) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90, 105, 120); doc.text(sm.vatChoice === 'without' ? 'VAT has been removed from this final bill.' : 'VAT has been added to this final bill.', 80, y); y += 5; }
   room(60); doc.setFont('helvetica', 'italic'); doc.setFontSize(9); y = wrapText(doc, 'Any additional work listed above has been discussed with and approved by the client before commencement.', 12, y, 186) + 1;
   if (sm.granted > 0) y = wrapText(doc, 'Discount approved by TopMop management and reflected in the final agreed amount.', 12, y, 186) + 3; else y += 3;
   if (wf?.conf_mode === 'confirmed') {
@@ -690,7 +691,7 @@ export async function variationPdf(db: DB, v: Variation, opts: { includeImages?:
   if (opts.includeImages) y = imagesBlock(doc, y, await pdfReady(quoteImagesOf(db, { variation_id: v.id }, true)), 'Attachments — additional work');
   const linked = wf?.panels.filter((p) => v.panel_row_ids.includes(p.id)) ?? [];
   if (linked.length) { autoTable(doc, { startY: y, head: [['Additional panels', 'Side', 'External', 'Internal', 'Total']], body: linked.map((p) => [p.area, p.side, p.external, p.internal, rowPanels(p)]), ...tableStyle, margin: { left: 12, right: 100 } }); y = ymax(doc) + 6; }
-  autoTable(doc, { startY: y, head: [['Contract value (incl. VAT)', 'Amount']], body: [['Original quotation', pm(fc.originalTotal)], ['Approved variations', pm(fc.variationsTotal)], ...(fc.discount > 0 ? [['Discount granted (approved by TopMop management)', '- ' + pm(fc.discount)]] : []), ['Final contract value', pm(fc.payableTotal)]], ...tableStyle, columnStyles: { 1: { halign: 'right' } }, margin: { left: 12, right: 100 } });
+  autoTable(doc, { startY: y, head: [[fc.vatChoice === 'without' ? 'Contract value (VAT removed)' : fc.vatChoice === 'with' ? 'Contract value (VAT added)' : 'Contract value (incl. VAT)', 'Amount']], body: [['Original quotation', pm(fc.originalTotal)], ['Approved variations', pm(fc.variationsTotal)], ...(fc.discount > 0 ? [['Discount granted (approved by TopMop management)', '- ' + pm(fc.discount)]] : []), ['Final contract value', pm(fc.payableTotal)]], ...tableStyle, columnStyles: { 1: { halign: 'right' } }, margin: { left: 12, right: 100 } });
   y = ymax(doc) + 10;
   if (y > 240) { doc.addPage(); y = 16; }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Client approval', 12, y); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);

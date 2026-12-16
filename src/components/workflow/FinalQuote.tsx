@@ -61,6 +61,7 @@ function PremiumSummary({ sm, pendingLabel }: { sm: ReturnType<typeof finalQuote
         {rows.map((r) => r.cls === 'big' ? <div className="fin" key={r.k} style={r.k === 'Balance due' ? { marginTop: 6 } : undefined}><span>{r.k.toUpperCase()}</span><span>{money(r.v)}</span></div> : <div className="row" key={r.k}><span>{r.k}</span><span>{r.v < 0 ? `− ${money(-r.v)}` : money(r.v)}</span></div>)}
       </div>}
       {sm.granted > 0 && <p className="pd-small" style={{ color: '#1f7a3a' }}>{DISCOUNT_NOTICE}</p>}
+      {sm.vatChoice === 'without' && <p className="pd-small">VAT has been removed from this final bill.</p>}{sm.vatChoice === 'with' && <p className="pd-small">VAT has been added to this final bill.</p>}
     </>
   );
 }

@@ -12,7 +12,7 @@ import { FinalVatModal } from '@/components/FinalVatModal';
 import { useDraft } from '@/lib/useDraft';
 import { PANEL_AREAS, PANEL_SIDES, addCountedPanelsToBill, confirmScopeNoChanges, savePanels, setQuoteLineMeasured, setScopeChanged } from '@/lib/workflow';
 import { quoteShowsAmounts } from '@/lib/quote-text';
-import { countPanels, hideAgreedAmounts, docTotals, scopeRoute, panelTotals, quotedPanels, rowPanels } from '@/lib/business';
+import { finalContract, countPanels, hideAgreedAmounts, docTotals, scopeRoute, panelTotals, quotedPanels, rowPanels } from '@/lib/business';
 import { fmtDateTime, money, uid } from '@/lib/util';
 import { conformePdf } from '@/lib/export';
 import type { Job, JobWorkflow, PanelRow } from '@/lib/types';
@@ -185,7 +185,7 @@ export function ScopeStep({ wf, job, run }: { wf: JobWorkflow; job: Job; run: bo
           {wf.conf_mode === 'declined' ? <div className="alert err">The client declined the job — {wf.conf_name} · {fmtDateTime(wf.conf_at)}{wf.conf_notes ? `: ${wf.conf_notes}` : ''}. No work, no billing; continue to Close-Out.</div>
             : wf.conf_mode === 'confirmed'
             ? <div className="alert info">Scope confirmed — <b>no changes</b> · {fmtDateTime(wf.conf_at)}. The existing approved scope applies; no new client signature was required.</div>
-            : <div className="alert info">Approved and signed by <b>{wf.conf_name}</b> · {fmtDateTime(wf.conf_at)} — final total <b>{money(wf.conf_final_total ?? wf.conf_original_total ?? 0)}</b>{wf.conf_variation_id ? ' (includes approved additional work, recorded as a change order)' : ''}.</div>}
+            : <div className="alert info">Approved and signed by <b>{wf.conf_name}</b> · {fmtDateTime(wf.conf_at)} — final total <b>{money(wf.conf_final_total ?? wf.conf_original_total ?? 0)}</b>{wf.conf_variation_id ? ' (includes approved additional work, recorded as a change order)' : ''}.{job.final_vat && <> The Owner changed the VAT of the final bill after signing: <b>{money(finalContract(db, job).payableTotal)}</b> now{job.final_vat === 'without' ? ' (VAT removed)' : ' (VAT added)'}.</>}</div>}
           {history.filter((h) => h.status === 'Rejected').map((h) => <div key={h.id} className="small muted">Offered and declined: {h.number} — {h.items.map((i) => i.description).join('; ')}</div>)}
           <div className="row">{wf.conf_mode === 'approval' && <button className="btn navy" onClick={() => setView(true)}>View final quote</button>}<button className="btn" onClick={() => attempt(() => conformePdf(db, job))}>Download scope &amp; final quote (PDF)</button>{wf.conf_mode !== 'declined' && !wf.closed_at && can('discount.approve') && <button className="btn" onClick={() => setCut(true)}>➖ Reduce signed panels / items (Owner)</button>}{wf.conf_mode !== 'declined' && !wf.closed_at && can('discount.approve') && !db.invoices.some((i) => i.job_id === job.id && i.status !== 'Reversed' && !i.deleted_at) && <button className="btn" onClick={() => setVatOpen(true)}>🧾 VAT on the final bill (Owner){job.final_vat === 'without' ? ' — removed' : job.final_vat === 'with' ? ' — added' : ''}</button>}</div>
         </div>

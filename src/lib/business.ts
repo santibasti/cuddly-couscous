@@ -771,6 +771,8 @@ export interface FinalQuoteSummary {
   subtotal: number;
   /** Discount Request that is applied to this bill (peso value incl. VAT) */
   granted: number; request?: DiscountRequest;
+  /** the Owner's VAT choice for this final bill ('without' = VAT removed, 'with' = VAT added); unset = as quoted */
+  vatChoice?: 'with' | 'without';
   /** the quotation came from an ocular visit (exact price agreed): the final bill shows the additional work on its own, not the original amounts */
   hideOriginal: boolean;
 }
@@ -779,22 +781,23 @@ export interface FinalQuoteSummary {
 export const hideAgreedAmounts = (q: Parameters<typeof quoteShowsAmounts>[0] | undefined, job: Pick<Job, 'jo_prices'>) => !!q && quoteShowsAmounts(q) && job.jo_prices !== 'show';
 export function finalQuoteSummary(d: Pick<DB, 'quotations' | 'variations'> & Partial<Pick<DB, 'discount_requests'>>, job: Job, o: { pending?: { items: QuoteItem[]; vat_mode: Variation['vat_mode']; vat_rate: number }; deposit?: number } = {}): FinalQuoteSummary {
   const q = d.quotations.find((x) => x.id === job.quotation_id);
-  const orig = q ? docTotals(q.items, q.discount, q.vat_mode, q.vat_rate) : undefined;
+  const fv = job.final_vat;   // the Owner's VAT choice for the final bill (unset = as quoted)
+  const orig = q ? applyFinalVat(docTotals(q.items, q.discount, q.vat_mode, q.vat_rate), q.vat_mode, q.vat_rate, fv) : undefined;
   const fc = finalContract(d, job);
-  const approved = d.variations.filter((v) => v.job_id === job.id && v.status === 'Approved' && !v.deleted_at).map(variationTotals);
-  const pend = o.pending?.items.length ? docTotals(o.pending.items, 0, o.pending.vat_mode, o.pending.vat_rate) : undefined;
+  const approved = d.variations.filter((v) => v.job_id === job.id && v.status === 'Approved' && !v.deleted_at).map((v) => applyFinalVat(variationTotals(v), v.vat_mode, v.vat_rate, fv));
+  const pend = o.pending?.items.length ? applyFinalVat(docTotals(o.pending.items, 0, o.pending.vat_mode, o.pending.vat_rate), o.pending.vat_mode, o.pending.vat_rate, fv) : undefined;
   const parts = pend ? [...approved, pend] : approved;
   const additionalTotal = round2(sum(parts, (t) => t.total)), additionalNet = round2(sum(parts, (t) => t.net)), additionalDiscount = round2(sum(parts, (t) => t.discount)), additionalVat = round2(sum(parts, (t) => t.vat));
   const originalTotal = orig?.total ?? fc.originalTotal;
   const subtotal = round2(originalTotal + additionalTotal);
   const request = d.discount_requests ? appliedDiscount({ discount_requests: d.discount_requests }, job.id) : undefined;
-  const granted = request?.approved_amount ?? 0;
+  const granted = fv === 'without' ? (request?.net_amount ?? 0) : request?.approved_amount ?? 0;   // the approved discount is VAT-inclusive; with VAT removed its net value applies
   const finalTotal = round2(subtotal - granted);
   const deposit = round2(Math.max(0, o.deposit ?? 0));
   return {
     originalTotal, originalNet: orig?.net ?? fc.originalNet, originalDiscount: orig?.discount ?? 0, originalVat: orig?.vat ?? 0,
     additionalTotal, additionalNet, additionalDiscount, additionalVat,
-    discount: round2((orig?.discount ?? 0) + additionalDiscount), vat: round2((orig?.vat ?? 0) + additionalVat - (granted ? vatPortion(granted, q?.vat_mode ?? 'none', q?.vat_rate ?? 0) : 0)),
+    discount: round2((orig?.discount ?? 0) + additionalDiscount), vat: fv === 'without' ? 0 : round2((orig?.vat ?? 0) + additionalVat - (granted ? vatPortion(granted, q?.vat_mode ?? 'none', q?.vat_rate ?? 0) : 0)), vatChoice: fv ?? undefined,
     hideOriginal: hideAgreedAmounts(q, job),
     subtotal, granted, request, finalTotal, deposit, balance: round2(Math.max(0, finalTotal - deposit)),
   };
