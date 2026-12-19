@@ -243,11 +243,17 @@ class Store {
     this.lastCount = Date.now();
     try { const behind = await tablesBehind(this._db); if (behind.length) { console.warn('This screen was missing rows in', behind.join(', '), '- taking a complete copy'); await this.refreshCloud(true, true); } } catch { /* the next check tries again */ }
   }
+  /** Why this screen is not getting new data right now (shown on the amber "old" button): a save that is still going, changes waiting to be sent, unsaved edits, or the last refresh error. Empty when all is well. */
+  private syncNote = '';
+  get lastSyncNote() { return this.syncNote; }
   private async refreshCloud(full = false, keepHeavy = false): Promise<boolean> {
-    if (!CLOUD || !this.sessionUser || this.flushing || syncHub.getSnapshot().pending > 0 || this._db !== this.baseline || (typeof document !== 'undefined' && document.hidden && !full)) return false;
+    if (!CLOUD || !this.sessionUser) return false;
+    const pend = syncHub.getSnapshot().pending;
+    if (this.flushing || pend > 0 || this._db !== this.baseline) { this.syncNote = this.flushing ? 'a save is still being sent' : pend > 0 ? `${pend} change${pend === 1 ? '' : 's'} waiting to be sent` : 'edits on this screen are not saved yet'; return false; }
+    if (typeof document !== 'undefined' && document.hidden && !full) return false;
     this.lastPoll = Date.now();
     const ver = this._db.version; const before = getSyncState();
-    try { const db = await fetchLatest(this._db, full, keepHeavy); this.lastFresh = Date.now(); if (this._db.version === ver && this._db === this.baseline && !this.flushing) { this._db = { ...db, notifications: this._db.notifications, version: ver }; this.baseline = this._db; this.saveSnapshot(); this.listeners.forEach((l) => l()); } else { setSyncState(before); this.listeners.forEach((l) => l()); /* the result was not used (the person was editing): forget that it was fetched, or those changes would never be asked for again */ } return true; } catch (e) { console.warn('Background refresh failed; it will be tried again', e); return false; /* offline or slow: try again later */ }
+    try { const db = await fetchLatest(this._db, full, keepHeavy); this.lastFresh = Date.now(); this.syncNote = ''; if (this._db.version === ver && this._db === this.baseline && !this.flushing) { this._db = { ...db, notifications: this._db.notifications, version: ver }; this.baseline = this._db; this.saveSnapshot(); this.listeners.forEach((l) => l()); } else { setSyncState(before); this.listeners.forEach((l) => l()); /* the result was not used (the person was editing): forget that it was fetched, or those changes would never be asked for again */ } return true; } catch (e) { console.warn('Background refresh failed; it will be tried again', e); this.syncNote = `the last refresh failed (${String((e as Error)?.message ?? e).slice(0, 120)})`; return false; /* offline or slow: try again later */ }
   }
 
   /* ---- subscription ---- */

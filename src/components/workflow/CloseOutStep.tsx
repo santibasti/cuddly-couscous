@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useAuth } from '@/lib/store';
 import { Badge, Field, Icon, attempt, toast } from '@/components/ui';
 import { QrScanner } from '@/components/Qr';
@@ -20,6 +20,7 @@ export function CloseOutStep({ wf, job, run }: { wf: JobWorkflow; job: Job; run:
   const [leave, setLeave] = useState(nowLocal()); const [hqa, setHqa] = useState(nowLocal());
   const [fuel, setFuel] = useState<FuelLevel | undefined>(wf.hqa_fuel);
   const [notes, setNotes] = useState(wf.closed_notes ?? ''); const [ok, setOk] = useState(false);
+  const confirmRef = useRef<HTMLDivElement>(null);
   const [scan, setScan] = useState(false); const [result, setResult] = useState<ReturnSummary | null>(null);
   const dr = useDraft(`d:${wf.id}:close`, { items, leave, hqa, fuel, notes }, (d) => { setItems(d.items); setLeave(d.leave); setHqa(d.hqa); setFuel(d.fuel); setNotes(d.notes); }, editable);
   const setItem = (key: string, patch: Partial<CheckItem>) => setItems((a) => a.map((i) => (i.key === key ? { ...i, ...patch } : i)));
@@ -32,6 +33,8 @@ export function CloseOutStep({ wf, job, run }: { wf: JobWorkflow; job: Job; run:
   const incs = db.incidents.filter((x) => x.workflow_id === wf.id && !x.deleted_at);
   return (
     <div className="stack">
+      {editable && <div className="alert warn"><b>Close-out is not finished yet.</b> Everything below is pre-filled as returned in good condition, but nothing is saved until you tick the confirmation and press <b>Confirm close-out &amp; close job</b> at the bottom. Until then Happening Today shows this job as handed over, not back at HQ.
+        <div style={{ marginTop: 6 }}><button className="btn sm primary" onClick={() => confirmRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Go to the confirmation ↓</button></div></div>}
       {editable && <DraftBar d={dr} />}
       {!done && <ul className="list" style={{ border: '1px solid var(--line-2)', borderRadius: 6 }}>{ready.map((g) => <li key={g.key}><span>{g.ok ? '✅' : '⬜'} {g.label}</span><Badge tone={g.ok ? 'green' : 'amber'}>{g.ok ? 'Done' : 'Pending'}</Badge></li>)}</ul>}
       {editable && <div className="row"><button className="btn navy" onClick={() => setScan(true)}><Icon name="camera" />Scan to check in</button><button className="btn" onClick={() => setItems(items.map((i) => ((i.loaded_qty ?? 0) > 0 && i.kind !== 'material' ? { ...i, returned_qty: i.loaded_qty, ret_condition: i.ret_condition === 'Damaged' ? 'Damaged' : 'Good', ret_by: i.ret_by ?? 'manual' } : i)))}>All returned in good condition</button></div>}
@@ -65,6 +68,7 @@ export function CloseOutStep({ wf, job, run }: { wf: JobWorkflow; job: Job; run:
           {job.vehicle_id && <Field label="Vehicle fuel level on return (optional)"><Seg value={fuel} options={FUEL_LEVELS} disabled={!editable} onChange={(v) => setFuel(fuel === v ? undefined : v)} /></Field>}
           <Field label="Notes (optional)"><input disabled={!editable} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
           {editable && <>
+            <div ref={confirmRef} />
             <Confirm checked={ok} onChange={setOk}>I confirm, as Team Leader, that every item above was counted, its condition recorded, and the crew is back at headquarters.</Confirm>
             <button className="btn primary lg" disabled={!ok} onClick={() => { const r = attempt(() => completeCloseOut(wf.id, { items, leave_at: leave, hqa_at: hqa, fuel, notes, confirmed: ok }), 'Job closed') as ReturnSummary | undefined; if (r) { dr.markSaved(); setResult(r); } }}>Confirm close-out &amp; close job</button>
           </>}

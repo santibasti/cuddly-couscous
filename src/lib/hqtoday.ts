@@ -17,7 +17,7 @@ export function servicesToday(db: DB, now: string): TodayService[] {
     });
 }
 export function countServices(list: TodayService[]): TodayCounts {
-  return { total: list.length, done: list.filter((s) => ['back', 'declined'].includes(s.stage)).length, working: list.filter((s) => ['onsite', 'working', 'finished'].includes(s.stage)).length, road: list.filter((s) => ['road', 'left'].includes(s.stage)).length,
+  return { total: list.length, done: list.filter((s) => ['back', 'declined'].includes(s.stage)).length, working: list.filter((s) => ['onsite', 'working', 'finished', 'handover'].includes(s.stage)).length, road: list.filter((s) => ['road', 'left'].includes(s.stage)).length,
     waiting: list.filter((s) => ['scheduled', 'late', 'dayend'].includes(s.stage)).length, problem: list.filter((s) => ['noclock', 'late'].includes(s.stage)).length };
 }
 /** Labelled sample for demo mode: nothing here is real. */

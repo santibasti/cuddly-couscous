@@ -174,7 +174,7 @@ export default function Today() {
       <div className="tdy-grid">
         {cards.map(({ j, w, client, site, car, fc, inv, stage, crew }) => {
           const st = STAGE[stage];
-          const stay = w?.arr_at ? mins(w.arr_at, w.leave_at ?? now) : 0;
+          const stay = w?.arr_at ? mins(w.arr_at, w.leave_at ?? (w.rep_at ? w.rep_at : now)) : 0;   // once the client has signed the handover the clock stops there; it is not 'still on site' all day because the close-out was not pressed
           const addr = site?.address || client?.address || '';
           return (
             <article key={j.id} className={`tdy-card t-${st.tone}`}>
@@ -190,9 +190,10 @@ export default function Today() {
 
               <div className="tdy-times">
                 <div className="tdy-big"><small>Arrived</small><b>{w?.arr_at ? fmtTime(w.arr_at) : '—'}</b></div>
-                <div className="tdy-big"><small>Left site</small><b>{w?.leave_at ? fmtTime(w.leave_at) : w?.arr_at ? 'still there' : '—'}</b></div>
+                <div className="tdy-big"><small>Left site</small><b>{w?.leave_at ? fmtTime(w.leave_at) : w?.rep_at ? 'not recorded' : w?.arr_at ? 'still there' : '—'}</b></div>
                 <div className="tdy-big"><small>Time on site</small><b>{stay ? dur(stay) : '—'}</b></div>
               </div>
+              {stage === 'handover' && <div className="small" style={{ color: 'var(--amber)', margin: '4px 0 8px' }}>The client has signed the handover. The Team Leader still has to press <b>Confirm close-out</b> (equipment returned, left site, back at HQ) on the job.</div>}
               <Route w={w} />
 
               <div className="tdy-sec">
